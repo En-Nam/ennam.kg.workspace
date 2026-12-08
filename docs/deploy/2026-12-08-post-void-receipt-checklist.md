@@ -8,17 +8,21 @@ Spec: `docs/superpowers/specs/2026-12-08-post-void-receipt-design.md`. Ships on 
 
 ## Order
 
-1. **Packs v0.7.5.** Tag `v0.7.5` (check `grep -rn "@0.7.4"` is clean in packs and `ennam.kg.go/internal/intel` first). Deploy the worker and pack-registry so ingest extracts the new fields (`receipt_number`, `void_id`, `tax_amount`).
+1. **Packs v0.7.5.** Tag `v0.7.5` (check `grep -rn "@0.7.4"` is clean in packs and `ennam.kg.go/internal/intel` first). Deploy the worker and pack-registry so ingest extracts the new fields (`receipt_number`, `void_id`, `tax_amount`, `refund.receipt_number`). 0.7.5 is still untagged and now also carries `refund.receipt_number` while the crosswalk versions (poslog-6.0 1.4.0, mockpos 1.1.0) were not bumped: any environment that already loaded those crosswalks (including local dev) must restart kg-server and the worker so the pack registry reloads.
 2. **kg-server.** Deploy kg-server with the optional-void fix. Without it a landed project with an approved but empty `void` entity answers 500 on every `kg_get_record`.
 3. **kg-bridge.** Rebuild and deploy kg-bridge. The old bridge image lacks `kg_find_record`.
 4. **Re-approve mappings.** Run `POST /projects/{id}/mapping/landed-autofill` on every prod landed project (landed mappings are frozen at approval, so older ones lack the new fields).
-5. **Replay data.** Admin replay (`allow_supersede`) of every batch, so stored data gets `receipt_number` / `void_id` / `tax_amount`. Without it a find answers empty (not `unavailable`).
-6. **LAAM.** Deploy LAAM, then add `kg_find_record` to `INTEL_DIRECT_QUERY_TOOLS` (plus `LANDED_FREE_QUESTIONS=1` for store-limited users) and restart. Only after steps 2 and 3 are live.
+5. **Replay data.** Admin replay (`allow_supersede`) of every batch, so stored data gets `receipt_number` / `void_id` / `tax_amount` / `refund.receipt_number`. Run it right after the pack deploy. Until the replay finishes, refund numbers find nothing (the answer is empty with the no-match note, not `unavailable`).
+6. **LAAM.** Deploy LAAM, then set `INTEL_DIRECT_QUERY_TOOLS=kg_query_datasource,kg_query_datasource_status,kg_find_record,kg_get_record` (`kg_get_record` lets a store manager open a row `kg_find_record` found) (plus `LANDED_FREE_QUESTIONS=1` for store-limited users) and restart. Only after steps 2 and 3 are live.
 7. **Gates before release:**
-   - `EXPLAIN ANALYZE` of the two find queries as `landed_engine` on T-log data (pg15).
+   - `EXPLAIN ANALYZE` of the three find queries (sale, void, refund) as `landed_engine` on T-log data (pg15).
+   - Run the landed-DB Go tests (`KG_TEST_LANDED_URL`) and the Python DB suites; both are skipped or red without those databases.
    - Store-limited user chat E2E: PH-001 sees no store-001 rows.
    - A receipt on a landed project with zero voids opens (fix for the optional void).
 8. **Verify on live LAAM:**
    - "hoá đơn <n>" and "giao dịch <post-void n>" answer without a clarification question.
    - A receipt drawer opens from a result row.
+   - Refund `RTX-000187` finds and opens the refund receipt.
+   - An exchange number shows the exchange sale and its refund (two rows).
+   - Store-limited E2E for a refund number (store manager): finds only own-store refunds and can open them with `kg_get_record`.
    - A normal metric question is unchanged.
