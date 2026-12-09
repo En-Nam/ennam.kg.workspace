@@ -14,6 +14,11 @@
 ## Verified
 - npm test ~10.1k pass, intel int tests + isolation task cases pass, tsc/eslint/build clean; E2E on local docker :3900 with owner.tlog/member.tlog (screenshots .superpowers/action-icons/).
 
+## Deployed / released (2026-12-09)
+- LAAM: main ff → 359e4bb9; deploy-dev merge dd908355 pushed (CodePipeline devshared-dev-laam-app); user confirmed LAAM is live. Migration 0061 runs in the ECS migration container. No env changes.
+- Packs: 0.7.6 bump (pack.yaml + all crosswalk canonical pins) dd245d9 → main ff, tag v0.7.6 pushed (publish.yml; gh can't read Actions — 404). ennam.kg.go test pins 117be2d pushed on its feature branch only (not main).
+- Not run: Go DB golden tests (no test.env / KG_TEST_DATABASE_URL); landed tests skipped on purpose.
+
 ## Next steps / risks
 - Deploy order: LAAM (needs migration 0061) → then tag packs (bump version, crosswalk pins).
 - Open question to user: nudge "task done, record result" for Monitoring findings (not built).
