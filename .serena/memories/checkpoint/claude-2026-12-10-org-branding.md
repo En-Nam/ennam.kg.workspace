@@ -9,6 +9,11 @@
 - Header shows the org brand. The bottom bar (app and portal) shows the LAAM logo and the display name. The restricted header always uses the LAAM logo, because statusGate blocks `/api/org-logo` for those users. The portal header is unchanged.
 - Verified: unit 10261 pass. Integration: only 2 known unrelated reds (presets locale string, org-connection DAAB). Build OK. E2E on :3900 against the real dev bucket: set name and logo, header and bottom bar updated, mobile 375px has no overflow, reset back to the defaults.
 
+## Footer follow-up (owner, same day)
+- The bottom bar of LAAM and DAAB has one layout: "[product logo] LAAM|DAAB · <billing name>". It always shows the billing name, never the display name; only the LAAM header uses the display name.
+- The Portal / LAAM / DAAB items use the same set in both apps: Home icon, LAAM logo, DAAB logo. Each repo holds a copy of the other's logo: `LAAM/public/daab-logo.svg` and `ennam.kg.next/public/laam-logo.svg`. Update both copies if a logo changes.
+- Pushed: LAAM 723c1f5e, ennam.kg.next 8e73cc2, both on task/improve_by_feedback_19112026.
+
 ## Current state
 - Not pushed yet; the owner decides. The local image has been rebuilt; the demo org is back on its defaults.
 
