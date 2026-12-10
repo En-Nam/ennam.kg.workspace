@@ -98,7 +98,7 @@ Owner picked C on 2026-12-10 ("4 days left — pick the one that can be delivere
 - `incident_case`: id, human ref (`INC-YYYY-NNNN` per org), projectId, findingId, ruleId, ruleVersion,
   packVersion, analysisRunId, locationId, incidentAt + timezone, status, ownerUserId, createdBy, timestamps,
   `selectionHash` (sorted item refs — dedupe key per finding), `evidenceVersion`.
-- `incident_case_item`: caseId, itemKind, itemId, label, `row` snapshot (minimised — see privacy), `linkedContext`
+- `incident_case_item`: caseId, itemKind, itemId, label, `row` snapshot (minimised — see privacy), `active` (§8.4), `linkedContext`
   (e.g. the original sale of a post-void / refund) — context is shown, never counted as a selected exception.
 - `incident_case_note`: reviewer notes (author, time, text). Facts are not stored as text; they are rendered from
   the item snapshots.
@@ -106,7 +106,7 @@ Owner picked C on 2026-12-10 ("4 days left — pick the one that can be delivere
 - `incident_case_export`: immutable record per export — pdf bytes (or S3 key), SHA-256, exportedBy, exportedAt,
   report version, evidence version.
 - `incident_case_filing`: manual filing record — agency, submittedAt, reference number, recordedBy.
-- Every create / status change / export / filing / AI check writes `audit_log`.
+- Every create / status change / export / filing / AI check writes `incident_case_event` + `audit_log` (§8.5).
 
 ### 3. Case service + entry points
 
@@ -120,8 +120,7 @@ Owner picked C on 2026-12-10 ("4 days left — pick the one that can be delivere
   case INC-…" warnings) → `POST /api/intel/cases` → navigate to the case.
 - Entry 2 — **Workflow**: internal connector tool `case_create` (workflowSafe, never sends anything out) usable as
   the terminal write of a finding-action workflow; template "POS Exceptions Review" (scope bulk, rules
-  RET-VOID-002 + the 3 refund rules): optional agent summary step → `case_create`. Scheduled workflows may create
-  findings/notifications but `case_create` only runs from a person's pick on an alert (never on a schedule), and
+  RET-VOID-002 + the 3 refund rules): optional agent summary step → `case_create`. Scheduled runs may only notify, but `case_create` only runs from a person's pick on an alert (never on a schedule), and
   nothing in a workflow can draft, export or file a police report.
 - Entry 3 — **Chat** (later, section 8): same tool behind the existing confirm gate.
 
@@ -187,6 +186,55 @@ Owner picked C on 2026-12-10 ("4 days left — pick the one that can be delivere
   (`deploy-dev` → app.laam.ennam.vn), on the owner's go, as usual.
 - **QA day data:** seeded as a small synthetic T-log XML uploaded to the demo project's landed source (new file in
   the e2e-data set), not hand-inserted rows.
+
+### 8. Fixes from the Opus review (2026-12-10) — these override earlier sections where they conflict
+
+1. **Workflow entry is not a connector.** Connector handlers get only `(args, creds)` — no actor, org, finding or
+   run (`src/lib/connectors/types.ts`), and finding-action runs replay preview-recorded args. `case_create` is a
+   dedicated **server-side write hook** of the finding-action runtime: finding + items come only from the run's
+   evidence-gated trigger (`buildTriggerInput`), never from graph args; the actor is the person who confirmed the
+   run; any run without a finding-action trigger (schedule, Run now, test) is refused. Chat (later) uses the same
+   hook behind the existing confirm gate.
+2. **`mode: case` cannot become a task.** `prepareActionTask` (`finding-actions.ts` ~L69) accepts any pack action
+   by key; it must deny `mode === "case"` with `action_unavailable` (+ test). `TakeActionMenu` grouping handles the
+   new mode.
+3. **Evidence version** = SHA-256 of one canonical, minimised projection of the selected evidence rows, computed
+   the same way at create time and at the re-check. Re-check re-runs `findingEvidenceItems` against the
+   `evidenceRefs` snapshot stored on the case (not `getRecord`, which knows only sale/refund and returns a different
+   shape). Checked **on the move to Ready to export and on export** only (not on every page open); a change sends
+   the case back to In review. This satisfies the card's "a changed evidence version requires review again".
+   Post-export change notice is dropped from MVP.
+4. **Idempotency and overlap, race-safe:**
+   - Create takes a client **idempotency key**; a retry with the same key returns the same case.
+   - `incident_case_item.active` (true unless the case is Closed) + **partial unique index**
+     `(projectId, itemKind, itemId) WHERE active` — overlap is **project-wide** (a refund can sit under two
+     findings) and enforced by the DB, not a read-then-insert check. A conflict returns the holding case's ref so
+     the UI offers "Add these rows to INC-…".
+   - Closing sets items inactive; **reopen** re-activates them and is refused (naming the other case) if a row is
+     now active elsewhere.
+5. **Event history** lives in `incident_case_event` (type, actor, time, reason/payload: created, items added,
+   status change, close/reopen reason, export, filing, AI check ran). `audit_log` (orgId, userId, action, target —
+   no payload) still gets one row per event for the org-wide trail.
+6. **PDF is built on the server** with an embedded Unicode font (e.g. Noto Sans, covers vi + zh), hashed
+   (SHA-256) on the server, stored privately in S3 (existing `LAAM_S3_BUCKET`, case prefix) and served only through
+   a case-scoped route. Client jspdf (Helvetica, no `addFont` anywhere) is not used.
+7. **Case-scoped media.** Evidence on the case page and the PDF links go through `/cases/[id]/media/[mid]`, which
+   checks case visibility (the generic `/api/intel/media/[id]` checks only location scope and 302s to the object
+   URL). Before the demo, confirm the media bucket objects are private/presigned, not public.
+8. **Visibility, precisely:** a user sees a case if they have a `user_scope` for the project AND (they are org
+   owner/admin, OR their persona is `store_manager` with the case's location in their scope, OR they created it
+   and still have scope). `regional_manager` may create cases for its stores and sees cases of stores in its scope
+   (author's call — regional managers supervise those stores).
+9. **Void plumbing in LAAM:** `ItemKind` gains `void` (also used by `task_item.itemKind` and client code);
+   `ITEM_KEY_COLUMNS` gets `void_id` before `sale_id`; `DATE_COLUMNS` gets `voided_at` before `sold_at`; media for a
+   void resolves through its `sale_id` (`evidence_media.entity` stays sale/refund).
+10. **Traceability by value:** at create, copy `finding.lastRunId`, `ruleVersion`, `packVersion` and the
+    `evidenceRefs` snapshot into the case row as plain values (no FK — `lastRunId` moves and is nulled on delete).
+11. **Case ref** `INC-YYYY-NNNN`: per-org counter row bumped with `UPDATE … RETURNING` inside the create
+    transaction, plus a unique index on (orgId, ref).
+12. Minor: a case needs exactly one location — reject a finding with `locationIds.length !== 1`; RET-VOID-002
+    carries a `threshold_note` (required with `provisional`); workflows do not create findings (§3 wording: a
+    scheduled run may only notify).
 
 ## Demo acceptance (from the card)
 
