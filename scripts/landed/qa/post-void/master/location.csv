@@ -1,0 +1,7 @@
+location_id,name,region,timezone,opened_at,status
+PH-001,UnityCare Downtown,TX,America/Chicago,2018-05-17,active
+PH-002,UnityCare Northside,TX,America/Chicago,2019-06-14,active
+PH-003,UnityCare West Plano,TX,America/Chicago,2020-07-15,active
+PH-004,UnityCare Frisco,TX,America/Chicago,2021-08-14,active
+PH-005,UnityCare Irving,TX,America/Chicago,2022-09-14,active
+QA-001,QA Store,TX,America/Chicago,2026-01-01,active

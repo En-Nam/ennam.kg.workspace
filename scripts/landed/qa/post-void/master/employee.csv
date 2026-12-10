@@ -1,0 +1,112 @@
+employee_id,location_id,role
+EMP-0001,PH-001,Store Manager
+EMP-0002,PH-001,Assistant Manager
+EMP-0003,PH-001,Assistant Manager
+EMP-0004,PH-001,Pharmacist
+EMP-0005,PH-001,Pharmacist
+EMP-0006,PH-001,Cashier
+EMP-0007,PH-001,Pharmacy Technician
+EMP-0008,PH-001,Pharmacy Technician
+EMP-0009,PH-001,Pharmacy Technician
+EMP-0010,PH-001,Pharmacy Technician
+EMP-0011,PH-001,Pharmacy Technician
+EMP-0012,PH-001,Shift Supervisor
+EMP-0013,PH-001,Shift Supervisor
+EMP-0014,PH-001,Cashier
+EMP-0015,PH-001,Cashier
+EMP-0016,PH-001,Cashier
+EMP-0017,PH-001,Cashier
+EMP-0018,PH-001,Cashier
+EMP-0019,PH-001,Cashier
+EMP-0020,PH-001,Cashier
+EMP-0021,PH-001,Inventory Associate
+EMP-0022,PH-001,Inventory Associate
+EMP-0023,PH-002,Store Manager
+EMP-0024,PH-002,Assistant Manager
+EMP-0025,PH-002,Assistant Manager
+EMP-0026,PH-002,Pharmacist
+EMP-0027,PH-002,Pharmacist
+EMP-0028,PH-002,Pharmacist
+EMP-0029,PH-002,Pharmacy Technician
+EMP-0030,PH-002,Pharmacy Technician
+EMP-0031,PH-002,Pharmacy Technician
+EMP-0032,PH-002,Pharmacy Technician
+EMP-0033,PH-002,Pharmacy Technician
+EMP-0034,PH-002,Shift Supervisor
+EMP-0035,PH-002,Shift Supervisor
+EMP-0036,PH-002,Cashier
+EMP-0037,PH-002,Cashier
+EMP-0038,PH-002,Cashier
+EMP-0039,PH-002,Cashier
+EMP-0040,PH-002,Cashier
+EMP-0041,PH-002,Cashier
+EMP-0042,PH-002,Cashier
+EMP-0043,PH-002,Inventory Associate
+EMP-0044,PH-002,Inventory Associate
+EMP-0045,PH-003,Store Manager
+EMP-0046,PH-003,Assistant Manager
+EMP-0047,PH-003,Assistant Manager
+EMP-0048,PH-003,Pharmacist
+EMP-0049,PH-003,Pharmacist
+EMP-0050,PH-003,Pharmacist
+EMP-0051,PH-003,Pharmacy Technician
+EMP-0052,PH-003,Pharmacy Technician
+EMP-0053,PH-003,Pharmacy Technician
+EMP-0054,PH-003,Pharmacy Technician
+EMP-0055,PH-003,Pharmacy Technician
+EMP-0056,PH-003,Shift Supervisor
+EMP-0057,PH-003,Shift Supervisor
+EMP-0058,PH-003,Cashier
+EMP-0059,PH-003,Cashier
+EMP-0060,PH-003,Cashier
+EMP-0061,PH-003,Cashier
+EMP-0062,PH-003,Cashier
+EMP-0063,PH-003,Cashier
+EMP-0064,PH-003,Cashier
+EMP-0065,PH-003,Inventory Associate
+EMP-0066,PH-003,Inventory Associate
+EMP-0067,PH-004,Store Manager
+EMP-0068,PH-004,Assistant Manager
+EMP-0069,PH-004,Assistant Manager
+EMP-0070,PH-004,Pharmacist
+EMP-0071,PH-004,Pharmacist
+EMP-0072,PH-004,Pharmacist
+EMP-0073,PH-004,Pharmacy Technician
+EMP-0074,PH-004,Pharmacy Technician
+EMP-0075,PH-004,Pharmacy Technician
+EMP-0076,PH-004,Pharmacy Technician
+EMP-0077,PH-004,Pharmacy Technician
+EMP-0078,PH-004,Shift Supervisor
+EMP-0079,PH-004,Shift Supervisor
+EMP-0080,PH-004,Cashier
+EMP-0081,PH-004,Cashier
+EMP-0082,PH-004,Cashier
+EMP-0083,PH-004,Cashier
+EMP-0084,PH-004,Cashier
+EMP-0085,PH-004,Cashier
+EMP-0086,PH-004,Cashier
+EMP-0087,PH-004,Inventory Associate
+EMP-0088,PH-004,Inventory Associate
+EMP-0089,PH-005,Store Manager
+EMP-0090,PH-005,Assistant Manager
+EMP-0091,PH-005,Assistant Manager
+EMP-0092,PH-005,Pharmacist
+EMP-0093,PH-005,Pharmacist
+EMP-0094,PH-005,Pharmacist
+EMP-0095,PH-005,Pharmacy Technician
+EMP-0096,PH-005,Pharmacy Technician
+EMP-0097,PH-005,Pharmacy Technician
+EMP-0098,PH-005,Pharmacy Technician
+EMP-0099,PH-005,Pharmacy Technician
+EMP-0100,PH-005,Shift Supervisor
+EMP-0101,PH-005,Shift Supervisor
+EMP-0102,PH-005,Cashier
+EMP-0103,PH-005,Cashier
+EMP-0104,PH-005,Cashier
+EMP-0105,PH-005,Cashier
+EMP-0106,PH-005,Cashier
+EMP-0107,PH-005,Cashier
+EMP-0108,PH-005,Cashier
+EMP-0109,PH-005,Inventory Associate
+EMP-0110,PH-005,Inventory Associate
+EMP-QA01,QA-001,Cashier

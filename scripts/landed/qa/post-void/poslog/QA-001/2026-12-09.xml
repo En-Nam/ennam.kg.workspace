@@ -1,0 +1,191 @@
+<?xml version='1.0' encoding='utf-8'?>
+<POSLog xmlns="http://www.nrf-arts.org/IXRetail/namespace/">
+  <Transaction>
+    <BusinessUnit>
+      <UnitID>QA-001</UnitID>
+    </BusinessUnit>
+    <WorkstationID>REG-01</WorkstationID>
+    <BusinessDayDate>2026-12-09</BusinessDayDate>
+    <SequenceNumber>TXN-QA-0001</SequenceNumber>
+    <BeginDateTime>2026-12-09T10:00:00</BeginDateTime>
+    <EndDateTime>2026-12-09T10:00:00</EndDateTime>
+    <OperatorID>EMP-QA01</OperatorID>
+    <RetailTransaction TypeCode="SaleTransaction" TransactionStatus="Totaled" TrainingModeFlag="false" PostVoidFlag="false" RX="false">
+      <LineItem>
+        <SequenceNumber>001</SequenceNumber>
+        <BeginDateTime>2026-12-09T10:00:00</BeginDateTime>
+        <Sale>
+          <ItemID>PRD-00001</ItemID>
+          <POSIdentity>
+            <POSItemID>100000000001</POSItemID>
+          </POSIdentity>
+          <Description>Antacid Chewables</Description>
+          <MerchandiseHierarchy Level="DEPARTMENT">OTC Medication</MerchandiseHierarchy>
+          <Quantity UnitOfMeasureCode="EA">1</Quantity>
+          <RegularSalesUnitPrice>100.00</RegularSalesUnitPrice>
+          <ExtendedAmount>100.00</ExtendedAmount>
+          <ItemAttributes RX="false" />
+        </Sale>
+      </LineItem>
+      <LineItem>
+        <SequenceNumber>002</SequenceNumber>
+        <BeginDateTime>2026-12-09T10:00:00</BeginDateTime>
+        <Tender TenderType="Credit Card">
+          <Amount>100.00</Amount>
+        </Tender>
+      </LineItem>
+      <Total TotalType="TransactionGrossAmount">100.00</Total>
+      <Total TotalType="TransactionNetAmount">100.00</Total>
+      <Total TotalType="TransactionGrandAmount">100.00</Total>
+      <Total TotalType="TransactionPurchaseQuantity">1</Total>
+    </RetailTransaction>
+  </Transaction>
+  <Transaction>
+    <BusinessUnit>
+      <UnitID>QA-001</UnitID>
+    </BusinessUnit>
+    <WorkstationID>REG-01</WorkstationID>
+    <BusinessDayDate>2026-12-09</BusinessDayDate>
+    <SequenceNumber>TXN-QA-0002</SequenceNumber>
+    <BeginDateTime>2026-12-09T11:00:00</BeginDateTime>
+    <EndDateTime>2026-12-09T11:00:00</EndDateTime>
+    <OperatorID>EMP-QA01</OperatorID>
+    <RetailTransaction TypeCode="SaleTransaction" TransactionStatus="Totaled" TrainingModeFlag="false" PostVoidFlag="false" RX="false">
+      <LineItem>
+        <SequenceNumber>001</SequenceNumber>
+        <BeginDateTime>2026-12-09T11:00:00</BeginDateTime>
+        <Sale>
+          <ItemID>PRD-00001</ItemID>
+          <POSIdentity>
+            <POSItemID>100000000001</POSItemID>
+          </POSIdentity>
+          <Description>Antacid Chewables</Description>
+          <MerchandiseHierarchy Level="DEPARTMENT">OTC Medication</MerchandiseHierarchy>
+          <Quantity UnitOfMeasureCode="EA">1</Quantity>
+          <RegularSalesUnitPrice>60.00</RegularSalesUnitPrice>
+          <ExtendedAmount>60.00</ExtendedAmount>
+          <ItemAttributes RX="false" />
+        </Sale>
+      </LineItem>
+      <LineItem>
+        <SequenceNumber>002</SequenceNumber>
+        <BeginDateTime>2026-12-09T11:00:00</BeginDateTime>
+        <Tender TenderType="Cash">
+          <Amount>60.00</Amount>
+        </Tender>
+      </LineItem>
+      <Total TotalType="TransactionGrossAmount">60.00</Total>
+      <Total TotalType="TransactionNetAmount">60.00</Total>
+      <Total TotalType="TransactionGrandAmount">60.00</Total>
+      <Total TotalType="TransactionPurchaseQuantity">1</Total>
+    </RetailTransaction>
+  </Transaction>
+  <Transaction>
+    <BusinessUnit>
+      <UnitID>QA-001</UnitID>
+    </BusinessUnit>
+    <WorkstationID>REG-01</WorkstationID>
+    <BusinessDayDate>2026-12-09</BusinessDayDate>
+    <SequenceNumber>RTX-QA-0001</SequenceNumber>
+    <BeginDateTime>2026-12-09T12:00:00</BeginDateTime>
+    <EndDateTime>2026-12-09T12:00:00</EndDateTime>
+    <OperatorID>EMP-QA01</OperatorID>
+    <RetailTransaction TypeCode="ReturnTransaction" TransactionStatus="Return" TrainingModeFlag="false" PostVoidFlag="false" RX="false">
+      <LineItem>
+        <SequenceNumber>001</SequenceNumber>
+        <BeginDateTime>2026-12-09T12:00:00</BeginDateTime>
+        <Return>
+          <ItemID>PRD-00001</ItemID>
+          <POSIdentity>
+            <POSItemID>100000000001</POSItemID>
+          </POSIdentity>
+          <Description>Antacid Chewables</Description>
+          <Quantity UnitOfMeasureCode="EA">1</Quantity>
+          <RegularSalesUnitPrice>25.00</RegularSalesUnitPrice>
+          <ExtendedAmount>25.00</ExtendedAmount>
+          <ReasonCode>Defective</ReasonCode>
+          <ItemAttributes RX="false" />
+          <OriginalTransaction>
+            <BusinessUnit>
+              <UnitID>QA-001</UnitID>
+            </BusinessUnit>
+            <WorkstationID>REG-01</WorkstationID>
+            <BusinessDayDate>2026-12-09</BusinessDayDate>
+            <SequenceNumber>TXN-QA-0001</SequenceNumber>
+          </OriginalTransaction>
+        </Return>
+      </LineItem>
+      <Total TotalType="TransactionGrossAmount">25.00</Total>
+      <Total TotalType="TransactionNetAmount">25.00</Total>
+      <Total TotalType="TransactionGrandAmount">25.00</Total>
+      <Total TotalType="TransactionPurchaseQuantity">1</Total>
+    </RetailTransaction>
+  </Transaction>
+  <Transaction>
+    <BusinessUnit>
+      <UnitID>QA-001</UnitID>
+    </BusinessUnit>
+    <WorkstationID>REG-01</WorkstationID>
+    <BusinessDayDate>2026-12-09</BusinessDayDate>
+    <SequenceNumber>TXN-QA-0003</SequenceNumber>
+    <BeginDateTime>2026-12-09T14:00:00</BeginDateTime>
+    <EndDateTime>2026-12-09T14:00:00</EndDateTime>
+    <OperatorID>EMP-QA01</OperatorID>
+    <RetailTransaction TypeCode="SaleTransaction" TransactionStatus="Totaled" TrainingModeFlag="false" PostVoidFlag="false" RX="false">
+      <LineItem>
+        <SequenceNumber>001</SequenceNumber>
+        <BeginDateTime>2026-12-09T14:00:00</BeginDateTime>
+        <Sale>
+          <ItemID>PRD-00001</ItemID>
+          <POSIdentity>
+            <POSItemID>100000000001</POSItemID>
+          </POSIdentity>
+          <Description>Antacid Chewables</Description>
+          <MerchandiseHierarchy Level="DEPARTMENT">OTC Medication</MerchandiseHierarchy>
+          <Quantity UnitOfMeasureCode="EA">1</Quantity>
+          <RegularSalesUnitPrice>40.00</RegularSalesUnitPrice>
+          <ExtendedAmount>40.00</ExtendedAmount>
+          <ItemAttributes RX="false" />
+        </Sale>
+      </LineItem>
+      <LineItem>
+        <SequenceNumber>002</SequenceNumber>
+        <BeginDateTime>2026-12-09T14:00:00</BeginDateTime>
+        <Tender TenderType="Debit Card">
+          <Amount>40.00</Amount>
+        </Tender>
+      </LineItem>
+      <Total TotalType="TransactionGrossAmount">40.00</Total>
+      <Total TotalType="TransactionNetAmount">40.00</Total>
+      <Total TotalType="TransactionGrandAmount">40.00</Total>
+      <Total TotalType="TransactionPurchaseQuantity">1</Total>
+    </RetailTransaction>
+  </Transaction>
+  <Transaction>
+    <BusinessUnit>
+      <UnitID>QA-001</UnitID>
+    </BusinessUnit>
+    <WorkstationID>REG-01</WorkstationID>
+    <BusinessDayDate>2026-12-09</BusinessDayDate>
+    <SequenceNumber>VOID-QA-0001</SequenceNumber>
+    <BeginDateTime>2026-12-09T15:00:00</BeginDateTime>
+    <EndDateTime>2026-12-09T15:00:00</EndDateTime>
+    <OperatorID>EMP-QA01</OperatorID>
+    <SupervisorID>EMP-QA01</SupervisorID>
+    <ControlTransaction TypeCode="PostVoid" TrainingModeFlag="false">
+      <PostVoid>
+        <Amount>40.00</Amount>
+        <ItemCount>1</ItemCount>
+        <ReasonCode>Price dispute</ReasonCode>
+        <OriginalTransaction>
+            <BusinessUnit>
+              <UnitID>QA-001</UnitID>
+            </BusinessUnit>
+            <WorkstationID>REG-01</WorkstationID>
+            <BusinessDayDate>2026-12-09</BusinessDayDate>
+            <SequenceNumber>TXN-QA-0003</SequenceNumber>
+          </OriginalTransaction>
+      </PostVoid>
+    </ControlTransaction>
+  </Transaction>
+</POSLog>
