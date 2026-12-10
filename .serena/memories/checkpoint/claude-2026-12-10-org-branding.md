@@ -14,6 +14,12 @@
 - The Portal / LAAM / DAAB items use the same set in both apps: Home icon, LAAM logo, DAAB logo. Each repo holds a copy of the other's logo: `LAAM/public/daab-logo.svg` and `ennam.kg.next/public/laam-logo.svg`. Update both copies if a logo changes.
 - Pushed: LAAM 723c1f5e, ennam.kg.next 8e73cc2, both on task/improve_by_feedback_19112026.
 
+## Deployed to dev (2026-12-10)
+- LAAM: main=723c1f5e, deploy-dev=ca7bd61e. Includes avatar S3, chat attachments S3 (migration 0062), org branding (0063), footer changes.
+- DAAB dashboard (ennam.kg.next): main=8e73cc2, deploy-dev=b734d94.
+- DevOps uploaded the updated `envfiles/envfiles/laam-app.env` (LAAM_S3_BUCKET/REGION; still uses the shared DAAB AWS key, owner's choice). Pipeline status not checked: no `aws` CLI on this machine.
+- Before customers: move LAAM to its own ECS task role scoped to `media/laam/*` and drop the keys from the env file.
+
 ## Current state
 - Not pushed yet; the owner decides. The local image has been rebuilt; the demo org is back on its defaults.
 
