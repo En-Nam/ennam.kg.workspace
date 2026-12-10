@@ -41,11 +41,45 @@ recalculate the day).
 
 ### LAAM override (lowers RET-VOID-002 for QA-001 only)
 
-The pack default is `sample_size >= 2 or value >= 200`. Insert into LAAM's `rule_override`:
+The pack default is `sample_size >= 2 or value >= 200`. LAAM has no API for overrides; insert the row into the local
+LAAM database (container `laam-postgres`, host port 5500, DB `laam`). Find the LAAM project id first
+(`select id, name, "daabProjectId" from business_project;`, the row whose `daabProjectId` is the DAAB project):
 
 ```
-targetKey = 'RET-VOID-002', scope = {"location_id":"QA-001"}, scopeKey = 'location:QA-001',
-value = {"condition":"sample_size >= 1"}
+docker exec -i laam-postgres sh -c 'psql -U "$POSTGRES_USER" -d laam' <<'SQL'
+INSERT INTO rule_override ("id","projectId","targetKey","scope","scopeKey","value")
+VALUES (gen_random_uuid()::text, '<LAAM project id>', 'RET-VOID-002',
+        '{"location_id":"QA-001"}', 'location:QA-001', '{"condition":"sample_size >= 1"}')
+ON CONFLICT ("projectId","targetKey","scopeKey") DO UPDATE SET value = EXCLUDED.value, "updatedAt" = now();
+SQL
 ```
 
-Then run an analysis: exactly one RET-VOID-002 finding for QA-001 (value 40, sample 1).
+### Run the analysis (local)
+
+1. LAAM must know `mode: case` actions (packs 0.7.7). A stale `laam-app:latest` image rejects them
+   ("create_case.mode: expected task|draft_task"). Rebuild and recreate:
+   `cd LAAM && docker build -t laam-app:latest . && docker compose up -d --no-build --force-recreate app`
+   (wait for the container to be healthy).
+2. Queue a run and poke the tick endpoint (the secret is in the container env):
+```
+docker exec -i laam-postgres sh -c 'psql -U "$POSTGRES_USER" -d laam' <<'SQL'
+INSERT INTO analysis_run ("id","businessProjectId","trigger","status")
+VALUES ('qa-run-postvoid-1','<LAAM project id>','manual','queued');
+SQL
+docker exec laam-v2-app sh -c 'wget -qO- -T 600 --post-data="" --header="x-workflow-tick-secret: $WORKFLOW_TICK_SECRET" http://127.0.0.1:3000/api/workflows/tick'
+```
+   Use a new run id each time. The response shows `"analysis":{"executed":1,"failed":0}`; a failed run has its
+   reason in `analysis_run.error`.
+3. Expect exactly one RET-VOID-002 finding for QA-001 (value 40, sample 1) and no new findings on PH-001..005.
+
+### Notes
+
+- Masters come from `.superpowers/sdd/2026-11-11-pos-data-model-tlog-landed/e2e-data/master/` (location, product,
+  employee). To regenerate: copy those and append the QA rows (`QA-001,QA Store,TX,America/Chicago,2026-01-01,active`
+  and `EMP-QA01,QA-001,Cashier`). `target.csv` is not uploaded, so targets stay as they are.
+- The return has no refund tender line: the crosswalk builds the refund from its lines (same as the generator).
+- The cashier EMP-QA01 is also the post-void supervisor; a distinct approver (e.g. EMP-QA02) would be more
+  realistic but is not needed for RET-VOID-002.
+- Alternative to redating the XML: set `business_project."asOfOverride"` in LAAM (affects the whole project).
+- The first local attempt loaded the same store on 2026-12-08; those QA-001 rows (and their metric values) remain in
+  the local project and are harmless to a 12-09 as-of run.
