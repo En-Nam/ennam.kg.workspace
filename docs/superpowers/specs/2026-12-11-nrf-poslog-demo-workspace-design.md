@@ -84,6 +84,15 @@ Tính tay từ file: 6×$100 − $100 (return) − $100 (post-void 1001) = $400;
   = 00440, nhập cấu hình từ file JSON, business project nối dự án DAAB ở bước 3.
 - Chạy phân tích, đi thử Home → báo cáo → post-void → tạo hồ sơ nháp.
 
+### 4b. Lịch sử tổng hợp cho Store 00440 (owner 2026-12-11: tự sinh, không xin thêm)
+
+- Thêm định dạng đầu ra `nrf` cho `ennam.kg.python/scripts/landed_demo/export_poslog.py` (đúng biến thể của file mock:
+  `RetailStoreID`, `TransactionStatus="Finished"`, `TransactionLink`, `ControlTransaction/PostVoid`, `CreditDebit/@CardType`,
+  return âm), giữ định dạng cũ là mặc định. Xuất ~2–3 tháng từ DB tổng hợp `pharmacy_demo` cho một cửa hàng, gán mã 00440.
+- Ngày 2026-12-09 chỉ chứa file của Huy (đã làm sạch); lịch sử tổng hợp không có ngày đó. Đối soát chỉ chạy trên ngày 09/12.
+- Không nhân bản file mock thành nhiều ngày giống nhau (baseline phẳng, không có bất thường).
+- Trên card ghi rõ: lịch sử là dữ liệu tổng hợp; chỉ 09/12 là file mock của Huy.
+
 ### 5. Lên server (sau, cần owner đồng ý)
 
 Phát hành pack 0.7.8; tạo tổ chức demo trên app.laam.ennam.vn bằng cùng script nhập; upload file đã làm sạch; ghi kết quả
@@ -91,10 +100,10 @@ lên card (môi trường/build, đối soát, phần còn thiếu).
 
 ## Để lại cho người làm
 
-- Tạo tổ chức khách hàng trên local có cần Ennam Admin local (entitlement) hay dùng cơ chế seed sẵn có — kiểm tra
-  `scripts/` và `test/helpers/tenancy.ts` trước khi quyết.
-- Một ngày, 8 giao dịch có thể không đủ để luật/baseline sinh cảnh báo. Nếu không có cảnh báo, ghi rõ và đề xuất
-  ngưỡng demo riêng cho dự án (không đổi ngưỡng pack).
+- Tổ chức khách hàng trên local **cần Ennam Admin local** (owner 2026-12-11): tạo tổ chức qua Admin (entitlement,
+  connections DAAB), giống cách prod cấp phát; không seed thẳng vào DB LAAM.
+- Nếu lịch sử tổng hợp vẫn không sinh cảnh báo cho một luật cần demo, ghi rõ và đề xuất ngưỡng demo riêng cho dự án
+  (không đổi ngưỡng pack).
 - Tên mã giả nhân viên, tên tổ chức/dự án demo.
 
 ## Rủi ro
