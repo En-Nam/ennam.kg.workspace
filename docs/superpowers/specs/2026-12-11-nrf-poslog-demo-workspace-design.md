@@ -218,3 +218,14 @@ Nguồn: mục "Re-review 3" trong `.superpowers/sdd/2026-12-11-specs-review-2.m
     (không có regulated) thêm `= retail.net_sales = 400`.
 - **N4 — thuế.** `sc_tax` giữ nguyên nên Home/Chat hiện thuế $32.50 cho 09/12 (chỉ tính giao dịch bán). $26 và $426 của Huy đến từ **SQL đối soát**
   (bán − trả − post-void); ghi rõ trên card để người xem không thắc mắc.
+
+## Bổ sung sau re-review 4 (2026-12-11)
+
+- **`rx_revenue`:** thêm chỉ số `pharmacy.rx_net_sales_total` (cùng công thức v4: dòng Rx bán − dòng Rx trả, giao dịch completed, không post-void);
+  thuật ngữ `rx_revenue` trỏ vào chỉ số này. Giữ đẳng thức của pack: `net_sales` = `rx_revenue` + `front_store_revenue`. `TestSemanticsMatchMetrics`
+  dùng cặp mới; `pharmacy.rx_sc_net_sales_tlog` giữ nguyên cho báo cáo AIOS.
+- **Golden test** cho `retail.net_sales_total` và `pharmacy.rx_net_sales_total` (để `TestGoldensCoverEverySalesMetric` qua).
+- **Đổi hàng trong file NRF** nạp với `transaction_type = sale` (file không có mã loại giao dịch): chấp nhận, vì mọi chỉ số v4 trừ theo dòng `is_return`
+  nên kết quả như nhau. Ghi trong crosswalk.
+- **Điều kiện của fixture test đồng nhất** (`sc_net_sales_tlog − sr_value(refund) = net_sales_total`): mỗi refund bằng đúng giá trị net của các dòng trả
+  (không giảm giá dòng, không dòng trả bị huỷ), không giao dịch trả nào bị post-void. Ghi ở đầu test.
