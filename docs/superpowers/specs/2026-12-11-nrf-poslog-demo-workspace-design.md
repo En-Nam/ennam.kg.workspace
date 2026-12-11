@@ -140,3 +140,61 @@ lịch sử là dữ liệu tổng hợp, câu hỏi CancelFlag/return không li
 - Đổi `net_sales` làm đổi mọi báo cáo doanh thu và các test đang pin số cũ; phải rà mọi pin trước khi phát hành.
 - Bump 0.7.8 chạm 3 repo (packs, Go pins, LAAM) — lần 0.7.1 từng lỗi vì thiếu pin.
 - Crosswalk độc lập không tự nhận bản sửa của `poslog-6.0`; ghi chú đầu file nói rõ phải sửa song song khi cần.
+
+## Bổ sung sau review 2 (2026-12-11) — ưu tiên hơn các phần trên nếu mâu thuẫn
+
+Nguồn: `.superpowers/sdd/2026-12-11-specs-review-2.md` (S2-I1..I5, S2-M1..M10, X1). Quyết định owner: `mem:decisions/nrf-poslog-demo-and-rule-thresholds`
+mục "Second review round".
+
+### Phạm vi đổi net sales (S2-I1, S2-I2 — quyết định 4, 5, 6)
+- **Một bộ chỉ số gốc dùng chung** cho mọi chỉ số doanh thu: dòng bán, giảm giá, dòng trả hàng (`is_return`), giao dịch bị post-void,
+  cùng một bộ lọc quần thể (completed, không training, không cancelled, không bị post-void).
+- `retail.net_sales` v4 = bán − giảm giá − trả hàng, trên dữ liệu chuẩn hoá (số dương), trừ **dòng `is_return`** chứ không dựa
+  `transaction_type = 'return'` (để return không liên kết vẫn bị trừ). Đổi hàng = trả + bán mới (dòng trả của exchange bị trừ).
+  Kèm evidence `retail/daab/evidence/net_sales.sql` liệt kê cả dòng trả bị trừ.
+- `retail.avg_ticket` = `retail.net_sales` v4 ÷ số giao dịch bán completed (không tính giao dịch chỉ có trả hàng, không tính bị post-void).
+- Bộ AIOS Sales Capture **giữ nguyên giá trị** (`sc_net_sales_tlog`, `sc_tax`, `sr_*` và bản `rx_sc_*`) để còn khớp báo cáo AIOS; viết lại
+  để dùng cùng bộ lọc quần thể ở trên. Test đồng nhất: `sc_net_sales_tlog − sr_value(refund) = retail.net_sales` trên cùng dữ liệu
+  (mock 09/12: 500 − 100 = 400). Mục §3 cũ "sc_net_sales_tlog, sc_tax theo cùng quy ước" **bỏ**.
+- Thuật ngữ Chat: `net_sales` (retail) và bản pharmacy (`pharmacy/daab/semantics.yaml`, đang trỏ `sc_net_sales_tlog`) đều trỏ định nghĩa v4;
+  các thuật ngữ `rx_revenue`/`front_store_revenue` theo cùng quy ước. `TestSemanticsMatchMetrics` đổi đồng bộ.
+- Ảnh hưởng xuôi dòng (ghi CHANGELOG): forecast (`forecasts.yaml`), scenario (`scenarios.yaml`), `severity_by_impact.sales_metric`
+  (`scoring.yaml`), RET-SALES-001 so với `target_net_sales` (mục tiêu đặt theo định nghĩa cũ — giữ nguyên, ghi chú), companion của RET-MARGIN-002.
+- Pin cần sửa (thay câu "879898e" — đó là README): Go `filedata/golden_070_return_test.go` (`TestLegacyMetricsIgnoreReturnTransactions`
+  viết lại theo luật mới: return và dòng trả của exchange **làm giảm** net sales), `filedata/parity_sc_070_test.go`
+  (`TestSalesCaptureGolden`, `TestRxSplitRollup`, `TestSummaryReconciles`, `TestRxMetricsMirrorRetail`), `filedata/golden_070_rx_sc_return_test.go`,
+  `landedsource/mockpos_fit_integration_test.go`, `service/semantics_integration_test.go`; README QA (`scripts/landed/qa/README.md`) → $135.
+
+### Dấu tổng tiền của return (S2-I3)
+- Block `sale_return` riêng (`where: _has_return`) dùng `neg()` cho `net_amount`, `tax_amount`, `total_due`; block `sale` loại return.
+  Mọi dữ liệu canonical của return là **số dương**, như các feed khác.
+
+### Liên kết giao dịch gốc (S2-I5)
+- `void.sale_id`, `sale_line.orig_sale_ref`, `refund.original_sale_id`: liệt kê **4 đường dẫn theo thứ tự khoá**:
+  `…/p:TransactionLink/p:RetailStoreID`, `…/p:WorkstationID`, `…/p:BusinessDayDate`, `…/p:SequenceNumber` (con của TransactionLink
+  xếp Sequence trước Date; `*` chỉ lấy phần tử đầu). Test: void.sale_id = sale_id của 1001; refund.original_sale_id = sale_id của 1002.
+
+### Dữ liệu danh mục (S2-I4)
+- Bước mới trong §6: upload đầy đủ danh mục cửa hàng (5 cửa hàng, tên, `America/New_York`), sản phẩm (gồm SKU 123456789 với ngành hàng),
+  nhân viên (gồm nhân viên được ánh xạ). Sinh từ danh mục `pharmacy_demo` với cùng bảng đổi mã. Kiểm: bằng chứng 09/12 hiện tên, không hiện mã.
+
+### `neg()` (S2-M1)
+- Dạng cho phép: `neg(<path>)` và `neg(sum(<path>))` (đúng một mức lồng); không trộn trong tổng nhiều vế; bị từ chối ở id/ref/khoá/ngày/group_key;
+  đường dẫn chữ được ép kiểu số trước; coverage của unmapped coi `neg(p)` như `p`.
+- File: Python `paths.py`, `crosswalk.py`; Go `internal/intel/crosswalk_paths.go` (`formFuncRe`, `CheckFormPath`), `crosswalk_validate.go`,
+  `internal/landedapi/matchpaths.go`; corpus dùng chung `ennam.kg.packs/_testdata/crosswalk_paths.json`, `crosswalk_coverage.json`.
+
+### Khác (S2-M2..M10)
+- M2: crosswalk retail không có `sale_line.is_rx` → chỉ số `rx_*` trống trên demo; ghi trên card.
+- M3: `_ignored` gồm cả `p:Sale/p:Tax/*`, `p:Return/p:Tax/*` (và thuộc tính) ngoài `LineItem/Tax`.
+- M4: offset giờ lấy từ `zoneinfo` America/New_York (EDT −04:00 đến 2026-11-01), không cố định −05:00.
+- M5: bảng ánh xạ nhân viên là chính (3830 → nhân viên tổng hợp có lịch sử); HMAC chỉ cho id chưa có trong bảng.
+- M6: recipients của workflow thay bằng 3 người dùng demo; bảng đổi id gồm cả user id (preset assignments, scopes).
+- M7: ngưỡng demo: RET-VOID-002, cửa hàng 00440, `min_count = 1`, `min_amount` giữ mặc định → finding value 106.50, sample 1.
+- M8: SQL đối soát viết đầy đủ trong kế hoạch: loại post-void qua `void.sale_id`, bỏ tender của giao dịch bị post-void, giữ dấu tender hoàn,
+  nhóm theo loại (Credit/Debit tách theo `@CardType`).
+- M9: deploy gồm cả worker Python (`deploy-dev-worker`), vì `neg()` chạy ở worker.
+- M10: `--relabel-store` nhận bảng nguồn→đích cho 5 cửa hàng (vd `PH-001=00440`), áp vào header, mọi tham chiếu và `_day_key`.
+
+### Thứ tự phát hành (X1) — chung với thiết kế chỉnh ngưỡng
+1. Deploy Go (DAAB), worker Python, LAAM (hỗ trợ `params` + `neg()`, vẫn nạp 0.7.7). 2. Kiểm 0.7.7 vẫn chạy. 3. Tag v0.7.8, cài vào LAAM.
