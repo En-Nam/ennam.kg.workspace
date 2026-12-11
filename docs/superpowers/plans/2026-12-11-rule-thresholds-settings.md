@@ -1,159 +1,166 @@
-# Rule thresholds settings Implementation Plan
+# Rule thresholds settings Implementation Plan (v2)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Owners/admins set the numbers of a rule's threshold per analysis project or per store, through named pack params, with history, and every finding/case records the threshold it used.
 
-**Architecture:** Packs declare `params` per rule and reference them by name in `condition`, severity tiers, `impact`, `driver.expr` and `min_sample`. LAAM resolves each param separately along store → project → pack (`rule_override` rows), injects them as expression variables, stores the effective params + source on the finding and freezes them on the case. A new admin API + a "Ngưỡng cảnh báo" section on the project settings page edit them.
+**Architecture:** Packs declare `params` per rule and use them by name in `condition`, severity tiers, `impact`, `driver.expr` and `min_sample`. LAAM resolves every override field and every param separately along store → category → project → pack (`rule_override` rows), injects params as expression variables, stores effective params (+ source, + labels on the case) on findings and freezes them on cases. An admin API and a "Ngưỡng cảnh báo" section on the project settings page edit them.
 
 **Tech Stack:** LAAM (Next.js 16, TypeScript, Drizzle/Postgres, zod, Vitest), ennam.kg.packs (YAML).
 
-**Spec:** `docs/superpowers/specs/2026-12-11-rule-thresholds-settings-design.md` — the sections "Bổ sung sau review 2" and "Bổ sung sau re-review 3" override the earlier sections. Decisions: `.serena/memories/decisions/nrf-poslog-demo-and-rule-thresholds.md`.
+**Spec:** `docs/superpowers/specs/2026-12-11-rule-thresholds-settings-design.md` (its "Bổ sung …" sections override earlier ones). Decisions: `.serena/memories/decisions/nrf-poslog-demo-and-rule-thresholds.md`. Plan review v1: `.superpowers/sdd/2026-12-11-thresholds-plan-review.md` (C1–C2, I1–I10, M1–M13 are folded in below).
 
 ## Execution order
 
-Tasks 1 → 2 → 6 → 3 → 4 → 5 (Task 6 needs the schema and engine; Tasks 3–5 test against converted packs).
+Tasks 1 → 2 → 6 → 3 → 4 → 5. Task 6 needs the schema (1) and evaluator (2); Task 4 tests use converted packs (6) and the history table (3); Task 5 needs Task 4's view types.
 
 ## Global Constraints
 
-- Repos: `LAAM/` and `ennam.kg.packs/` (nested git repos), branch `task/improve_by_feedback_19112026`. No push, merge, tag or pack version bump in this plan (pack 0.7.8 bump/tag belongs to the NRF plan).
+- Repos: `LAAM/` and `ennam.kg.packs/` (nested git repos), branch `task/improve_by_feedback_19112026`. No push, merge, tag or pack version bump (the 0.7.8 bump/tag belongs to the NRF plan).
 - Agents never run `git stash`, `checkout`, `reset`; commit only their own paths. One integration-test runner at a time.
-- LAAM tests: always `npx vitest run --project unit <path>` or `--project integration <path>`, never bare.
+- LAAM tests: always `npx vitest run --project unit <path>` or `--project integration <path>`, never bare. Every task ends with `npx tsc --noEmit` clean.
 - Code comments and commit messages in English. Every user-facing string in vi, en and zh.
-- Migrations: `npm run db:generate` → commit `drizzle/` → `npm run db:migrate`; never hand-edit a snapshot; latest is 0065.
-- Every new HTTP handler: entry in `src/test/route-inventory.ts` + isolation case in `src/test/isolation/cases.ts`.
-- Before the last commit of a UI task: `npm run build` must pass.
-- Precedence: store → project → pack, resolved PER FIELD/PARAM; the level order is one exported list.
+- Migrations: `npm run db:generate` → commit `drizzle/` → `npm run db:migrate`; never hand-edit a snapshot; next is 0066; afterwards `npm run db:generate` must report no changes.
+- Every new HTTP handler: `src/test/route-inventory.ts` entry + isolation cases in `src/test/isolation/cases.ts` + the route-loader entry used by the isolation harness.
+- UI tasks: `npm run build` passes before the last commit.
+- Precedence: per field and per param, the first level in `OVERRIDE_LEVELS = ["location", "category", "customer"]` that sets it, else the pack. ("customer" = whole project.) A row with both location and category counts as location (as today). `resolvePriorityWeights` / preset sets keep their single-row lookup.
 - Only owner/admin edit (`adminSession(true)`); store managers never.
-- A pack WITHOUT `params` (0.7.7) must load and evaluate exactly as today.
+- A pack WITHOUT `params` (0.7.7) loads and evaluates exactly as today; `params` has NO zod default (a parsed 0.7.7 rule must not gain `params: {}`).
 
 ## Review Focus
 
-1. Owner saves a project-wide value, then a store value → the store value is used for that store, the project value elsewhere (Task 2 test `store value wins over project value`).
-2. A pack update renames a param or narrows its range → that param falls back to the pack default, the rule still runs, a run note says why (Task 2 test `stale param falls back`).
-3. API receives a value outside the pack's min/max, an unknown param, or a store not in the project → 400, nothing written (Task 4 tests).
-4. Pack 0.7.7 (no params) loads and every rule result is unchanged (Task 1 + Task 6 equivalence test).
-5. A threshold changed after a case was opened → the case/PDF still shows the threshold that produced it (Task 3 test).
+1. Project value saved, then a store value → the store value is used for that store, the project value elsewhere; a param not set at store level keeps following later project changes (Task 2, Task 4).
+2. A pack update renames a param or narrows its range → that param falls back to the pack default, the rule still runs, a per-group note explains it, the UI marks it stale (Tasks 2, 4, 5).
+3. API receives an out-of-range value, an unknown param, a store not offered by the store picker, or tiers whose trigger regions are not nested → 400, nothing written (Task 4).
+4. Real pack 0.7.7 loads and every rule result is unchanged — the reviewer of Task 2 must see `packs-content.test.ts` EXECUTED (not skipped) against the 0.7.7 packs; Task 6 proves equivalence after conversion.
+5. Threshold changed after a case was opened → case page and PDF still show the frozen threshold with human labels (Task 3).
 
 ---
 
-### Task 1: Pack schema and loader accept `params`
+### Task 1: Pack schema and loader accept `params`; `min_sample` may name a param
 
 **Files:**
-- Modify: `LAAM/src/lib/intel/pack/schema.ts` (ruleSchema ~63-98, `ruleVariables` ~26)
+- Modify: `LAAM/src/lib/intel/pack/schema.ts` (`ruleVariables` ~26, `ruleSchema` ~63-98)
 - Modify: `LAAM/src/lib/intel/pack/loader.ts` (`validate` ~113-125)
+- Modify: `LAAM/src/lib/intel/engine/rules.ts:~425` and `LAAM/src/lib/intel/pipeline.ts:~252` (the two `min_sample` readers) — switch to `minSampleOf(rule, packDefaults(rule))` so types compile; Task 2 replaces this with effective params.
 - Test: `LAAM/src/lib/intel/pack/schema.test.ts`, `LAAM/src/lib/intel/pack/loader.test.ts`
 
 **Interfaces:**
 - Produces:
-  - `paramSchema = z.strictObject({ default: z.number(), min: z.number(), max: z.number(), unit: z.enum(["count","currency","percent","days","ratio"]), label: z.strictObject({ en: z.string().min(1), vi: z.string().min(1), zh: z.string().min(1).optional() }) })`
-  - `ruleSchema.params?: Record<ident, RuleParam>`; `min_sample?: number | string` (string = a param name)
-  - `export type RuleParam = z.output<typeof paramSchema>`
-  - `export const RESERVED_PARAM_NAMES: readonly string[]` = system variables (`value, numerator, denominator, sample_size, compare_value, days_hit`) + `and, or, not, true, false, abs, min, max`
-  - `ruleVariables(r)` returns system vars + `Object.keys(r.params ?? {})`
+  - `paramSchema = z.strictObject({ default: z.number(), min: z.number(), max: z.number(), unit: z.enum(["count","currency","percent","days","ratio"]), label: z.strictObject({ en: z.string().min(1), vi: z.string().min(1), zh: z.string().min(1).optional() }) })`; `export type RuleParam = z.output<typeof paramSchema>`
+  - `ruleSchema.params: z.record(ident, paramSchema).optional()` (no default); `min_sample: z.union([z.number().int().min(0), ident]).optional()`
+  - `export const RESERVED_PARAM_NAMES` = `value, numerator, denominator, sample_size, compare_value, days_hit, and, or, not, true, false, abs, min, max`
+  - `ruleVariables(r)` = system vars (as today) + `Object.keys(r.params ?? {})`
+  - `export function packDefaults(r: Rule): Record<string, number>`
   - `export function minSampleOf(r: Rule, params: Readonly<Record<string, number>>): number | undefined`
-
-- [ ] **Step 1: Write failing tests** — `schema.test.ts`: `"params: default must be within [min, max]"` (default 300, max 200 → error), `"params: reserved name refused"` for each of `value`, `compare_value`, `and`, `min`; `"min_sample accepts a number or a declared param name"`. `loader.test.ts`: `"condition may use a declared param"` (`sample_size >= min_count` with `params.min_count`), `"condition using an undeclared name fails"`, `"min_sample naming an undeclared param fails"`, `"a rule without params loads unchanged"` (deep-equal of a 0.7.7-style rule before/after).
+- [ ] **Step 1: Write failing tests** — `schema.test.ts`: `"params: default must be within [min, max]"`, `"params: min must not exceed max"`, `"params: reserved name refused"` (each of `value`, `compare_value`, `days_hit`, `and`, `min`), `"min_sample accepts a number or a declared param name"`, `"min_sample naming an undeclared param fails"`. `loader.test.ts`: `"condition may use a declared param"` (`sample_size >= min_count`), `"condition using an undeclared name fails"`, `"count_days may not use params"`, `"a rule without params parses to exactly the expected object"` (literal expected object, no `params` key).
 - [ ] **Step 2: Run** `npx vitest run --project unit src/lib/intel/pack` → new tests FAIL.
-- [ ] **Step 3: Implement** the schema additions (superRefine: default in range, min ≤ max, names not reserved, `min_sample` string must be a declared param) and loader validation using `ruleVariables`. `count_days` keeps `DAY_VARIABLES` only (params not allowed there — comment it).
-- [ ] **Step 4: Run** the same command → PASS; also `npx tsc --noEmit`.
+- [ ] **Step 3: Implement** schema (superRefine for range, reserved names, min_sample reference), loader validation, the two readers via `minSampleOf`.
+- [ ] **Step 4: Run** same + `npx vitest run --project unit src/lib/intel` + `npx tsc --noEmit` → PASS / clean.
 - [ ] **Step 5: Commit** `feat(intel): rule params in the pack schema and loader`.
 
-### Task 2: Engine — per-param precedence, injection, stale fallback
+### Task 2: Engine — per-field/per-param precedence, injection, stale fallback
 
 **Files:**
-- Modify: `LAAM/src/lib/intel/overrides.ts` (whole precedence + `resolveRule`)
-- Modify: `LAAM/src/lib/intel/engine/rules.ts` (evaluation ~300-470, `RuleCandidate`)
-- Test: `LAAM/src/lib/intel/overrides.test.ts`, `LAAM/src/lib/intel/engine/rules.test.ts`
+- Modify: `LAAM/src/lib/intel/overrides.ts` (header comment, `pickOverride`, `ruleOverrideValue`, `resolveRule`)
+- Modify: `LAAM/src/lib/intel/engine/rules.ts` (~300-470, `RuleCandidate`), `LAAM/src/lib/intel/pipeline.ts` (~122-129 driver eval, ~252 confidence, ~370 `ruleSource`)
+- Test: `LAAM/src/lib/intel/overrides.test.ts`, `LAAM/src/lib/intel/engine/rules.test.ts`, `LAAM/src/lib/intel/pipeline.test.ts`
 
 **Interfaces:**
-- Consumes: Task 1 `RuleParam`, `ruleVariables`, `minSampleOf`.
+- Consumes: Task 1.
 - Produces:
-  - `export const OVERRIDE_LEVELS = ["location", "customer"] as const` (most specific first; "category" stays supported by the engine but is out of this UI round) and `export type OverrideLevel`
-  - `export type ParamSource = "pack" | OverrideLevel`
+  - `export const OVERRIDE_LEVELS = ["location", "category", "customer"] as const`; `export type OverrideLevel = typeof OVERRIDE_LEVELS[number]`; `export type ParamSource = "pack" | OverrideLevel`
+  - `ruleOverrideValue` adds `params: z.record(z.string(), z.number()).optional()` and `min_sample: z.union([int>=0, ident]).optional()`
   - `export interface EffectiveParams { values: Record<string, number>; sources: Record<string, ParamSource>; notes: string[] }`
-  - `resolveRule(rule, rows, dims): { rule: Rule; source: ParamSource; params: EffectiveParams }` — every override field (`condition`, `severity`, `impact`, `min_sample`, `cooldown_days`, `disabled_reason`, `threshold_status/note`) and every param is taken from the first level in `OVERRIDE_LEVELS` that sets it, else the pack. A level's `condition` wins over params at that level (rule then reported as custom expression).
-  - `ruleOverrideValue` gains `params: z.record(z.string(), z.number()).optional()`; `params` counts as `setsThreshold`.
-  - `RuleCandidate.thresholdParams: EffectiveParams`
-- [ ] **Step 1: Write failing tests** (`overrides.test.ts`): `"store value wins over project value"` (project `min_count:3`, store 00440 `min_count:1` → 00440 gets 1, source `location`; other store gets 3, source `customer`); `"param missing at store falls back to project then pack"` (store sets `min_count` only → `min_amount` from project if set, else pack 200); `"stale param falls back"` (stored `min_amonut` unknown, or `min_count: 99` above new max 50 → pack default, `notes` contains `param_out_of_range` / `unknown_param`, no throw); `"params override marks the threshold confirmed"`; `"condition override at a level wins over params at that level"`. Replace the old test that asserted customer-before-location precedence, keeping its "why" comment updated to the owner decision (2026-12-11).
-- [ ] **Step 2: Write failing tests** (`rules.test.ts`): `"params are variables of condition, severity, impact and min_sample"` (RET-VOID-002 shape: 1 post-void $106.50 → no hit with defaults, hit with store `min_count:1`); `"severityReason shows numbers, not param names"` (reason `warning: value <= 0.95 * compare_value` style with the number substituted); `"candidate carries thresholdParams with sources"`.
-- [ ] **Step 3: Run** `npx vitest run --project unit src/lib/intel/overrides.test.ts src/lib/intel/engine/rules.test.ts` → FAIL.
-- [ ] **Step 4: Implement** in `overrides.ts` and `rules.ts`: vars = system vars + `params.values`; `min_sample` via `minSampleOf`; out-of-range/unknown stored params → default + note (pushed through the existing `note()` path); substitute numbers into `severityReason`. Update the file header comment of `overrides.ts` to the new order and why.
-- [ ] **Step 5: Run** same + `npx vitest run --project unit src/lib/intel` → PASS (all existing intel tests green).
-- [ ] **Step 6: Commit** `feat(intel): per-param threshold precedence store > project > pack`.
+  - `resolveRule(rule, rows, dims): { rule: Rule; source: ParamSource; params: EffectiveParams }` — each field (`condition`, `severity`, `impact`, `min_sample`, `cooldown_days`, `disabled_reason` where `null` = explicitly re-enabled and absent = not set, `threshold_status/note`) and each param comes from the first level that sets it. A level that sets `condition` makes that level's condition win over params (rule reported "custom expression"). E11 status/note checks run on the MERGED result. `source` = the most specific level that contributed any field, else `"pack"` (stored as `comparison.ruleSource`).
+  - Stored param unknown to the pack or outside its [min,max] → pack default for that param + note `unknown_param:<name>` / `param_out_of_range:<name>`; never throws.
+  - `RuleCandidate.thresholdParams: EffectiveParams`, `RuleCandidate.minSample: number | undefined`; `candidate.vars` includes param values.
+- [ ] **Step 1: Write failing tests** (`overrides.test.ts`): `"store value wins over project value"` (project `min_count:3`, store 00440 `min_count:1` → 00440 gets 1 source `location`, another store 3 source `customer`); `"param missing at store falls back to project then pack"`; `"stale param falls back"` (unknown name; value above new max) → default + note, no throw; `"params override marks the threshold confirmed"`; `"condition at a level wins over params at that level"`; `"store disabled_reason null re-enables a rule disabled project-wide"`; `"store cooldown_days and project condition both apply"`; `"category level still sits between location and customer"`; replace the old customer-first precedence tests, updating their why-comments to the owner decision of 2026-12-11.
+- [ ] **Step 2: Write failing tests** (`rules.test.ts`): `"params are variables of condition, severity, impact and min_sample"` (RET-VOID-002 shape: 1 post-void 106.50 → no hit with defaults, hit with store `min_count:1`); `"severityReason substitutes param numbers, never system variables"`; `"candidate carries thresholdParams with sources and minSample"`; `"param notes are reported by the per-group pass with unit group"`. (`pipeline.test.ts`): `"driver.expr using a param evaluates"` (no silent null); `"confidence uses the resolved minSample"` (RET-VOID-001 shape: value with `min_sample: 50` literal and with param default 50 → same confidence).
+- [ ] **Step 3: Run** `npx vitest run --project unit src/lib/intel/overrides.test.ts src/lib/intel/engine/rules.test.ts src/lib/intel/pipeline.test.ts` → FAIL.
+- [ ] **Step 4: Implement.** Per-group notes via the existing `note(reason)` with unit `"group"` (a `null` unit would read as a whole-rule skip to `missingComponents`); the customer-level pre-check (~300-313) keeps deciding only whether the rule runs and ignores param notes.
+- [ ] **Step 5: Run** same + `npx vitest run --project unit src/lib/intel` + `npx tsc --noEmit` → PASS. Reviewer gate: the run log must show `src/lib/intel/pack/packs-content.test.ts` EXECUTED (not skipped) against the 0.7.7 packs (set `PACKS_DIR` to `../ennam.kg.packs` if needed).
+- [ ] **Step 6: Commit** `feat(intel): per-param threshold precedence store > category > project > pack`.
 
-### Task 3: Persist thresholds on finding and case; history table
+### Task 6: Packs — convert rules to params; prove defaults unchanged
 
 **Files:**
-- Modify: `LAAM/src/db/schema.ts` (`findings` ~1380, `incidentCase`, new `ruleOverrideHistory`)
-- Create: `LAAM/drizzle/0066_*.sql` (generated)
-- Modify: `LAAM/src/lib/intel/pipeline.ts` (~356-397 `values`), `LAAM/src/lib/intel/cases/service.ts` (~152 insert), `LAAM/src/lib/intel/cases/export.ts` + `pdf.ts` ("Detected by"), `LAAM/src/i18n/dictionaries/cases.ts`
-- Test: `LAAM/src/lib/intel/pipeline.int.test.ts` (or the existing finding-write int test), `LAAM/src/lib/intel/cases/service.int.test.ts`, `LAAM/src/lib/intel/cases/pdf.test.ts`
+- Create first (before ANY YAML edit): `LAAM/src/lib/intel/pack/fixtures/rules-0.7.7.json` — extracted with `git -C ../ennam.kg.packs show v0.7.7:retail/laam/rules.yaml` and `…:pharmacy/laam/rules.yaml` (a small script in the step, output = per rule_id: `condition`, `severity`, `impact`, `driver.expr`, `min_sample`).
+- Modify: `ennam.kg.packs/retail/laam/rules.yaml`, `ennam.kg.packs/pharmacy/laam/rules.yaml`, `ennam.kg.packs/CHANGELOG.md` (Unreleased, no version bump), `ennam.kg.packs/PACK-PUBLISHING-GUIDE.md`
+- Create: `LAAM/src/lib/intel/pack/params-equivalence.test.ts`
+- Modify: `LAAM/src/lib/intel/pack/packs-content.test.ts` (PROVISIONAL map ~37-46, "thresholds are copied from the request" ~136-160 → expression + param defaults; new guards)
+
+**Interfaces:**
+- Consumes: Tasks 1–2 (`packDefaults`, `minSampleOf`, `compileExpr`).
+- Produces (pack data): every numeric rule (17 retail + 2 pharmacy) gets `params` whose defaults equal the replaced literals in the SAME unit; tiers repeating the trigger literal (RET-SALES-001 warning, RET-MARGIN-001 warning, RET-VENDOR-001 warning, RET-INV-003 medium, PH-MARGIN-001 high) reuse the trigger param; other tiers own params; RET-REF-004 and RET-X-REPRINT-001 `min_count` default 1; RET-VOID-001 `min_sample: min_transactions` (default 50); negative literals become positive params (`value <= -min_loss`, default 100, unit currency); RET-VOID-002 exactly `params: { min_count: {default: 2, min: 1, max: 50, unit: count}, min_amount: {default: 200, min: 0, max: 100000, unit: currency} }`, `condition: "sample_size >= min_count or value >= min_amount"`. Labels vi + en (+ zh where the pack has zh). Rule `version` not bumped.
+- [ ] **Step 1: Extract** the 0.7.7 fixture (command above) and commit it alone in LAAM (`test(intel): 0.7.7 rule expressions fixture`).
+- [ ] **Step 2: Write failing tests** `params-equivalence.test.ts`: `"fixture covers every rule of the current packs"`; `"default params substituted back give the 0.7.7 expression"` (substitute each param name by its default in every new expression; compile both; compare ASTs with numbers compared numerically); `"boundary grid agrees"` (for each expression evaluate old vs new on points derived from every threshold: exact boundary, ±1e-9, 0, 2×; for products like `k * compare_value` include `value = k * compare_value` exactly); `"min_sample resolves to the 0.7.7 value"` (`minSampleOf(rule, packDefaults(rule))`). Guards in `packs-content.test.ts`: `"no severity tier repeats the trigger literal"`, `"every param default is within bounds and labelled in vi and en"`, `"no param has a negative minimum"`.
+- [ ] **Step 3: Run** `npx vitest run --project unit src/lib/intel/pack` → FAIL.
+- [ ] **Step 4: Convert** the YAML; CHANGELOG ("params cho ngưỡng; kết quả mặc định không đổi"); PACK-PUBLISHING-GUIDE: how to declare params (unit = replaced literal's unit, bounds, labels, negative → positive param) and that renaming a rule or param orphans stored customer thresholds — keep names stable.
+- [ ] **Step 5: Run** `npx vitest run --project unit src/lib/intel` (packs-content executed), full `npx vitest run --project unit`, `npx tsc --noEmit` → PASS.
+- [ ] **Step 6: Commit** packs `feat(packs): named threshold params for every numeric rule (defaults unchanged)`; LAAM `test(intel): params equivalence and pack guards`.
+
+### Task 3: Persist thresholds on finding and case; history table; show on case
+
+**Files:**
+- Modify: `LAAM/src/db/schema.ts` (`findings` ~1385, `incidentCase`, new `ruleOverrideHistory`); create `LAAM/drizzle/0066_*.sql` (generated)
+- Modify: `LAAM/src/lib/intel/pipeline.ts` (~356-397 values), `LAAM/src/lib/intel/cases/service.ts` (~152 insert), `LAAM/src/lib/intel/cases/export.ts`, `pdf.ts`, `LAAM/src/components/intel/cases/CaseView.tsx` (~111 masthead sub line), `LAAM/src/i18n/dictionaries/cases.ts`, typed fixtures (`brief-fixtures.ts` `sampleFinding`, any other typed finding fixture `tsc` flags)
+- Test: `LAAM/src/lib/intel/pipeline.test.ts` + `LAAM/src/lib/intel/store/repo.contract.ts`, `LAAM/src/lib/intel/cases/service.int.test.ts`, `LAAM/src/lib/intel/cases/export.int.test.ts`, `LAAM/src/components/intel/cases/CaseView.test.tsx`
 
 **Interfaces:**
 - Consumes: Task 2 `EffectiveParams`.
 - Produces:
-  - `findings.thresholdParams jsonb null` and `incidentCase.thresholdParams jsonb null` — shape `{ values: Record<string,number>; sources: Record<string,ParamSource> }` (no notes)
-  - table `rule_override_history(id text pk, projectId fk cascade, targetKey text, scopeKey text, old jsonb null, new jsonb null, userId fk set null, at timestamp default now)` + index `(projectId, at desc)`
-  - `CasePdfInput.finding.thresholdParams?: { values: Record<string,number> } | null`
-  - i18n `cases.pdf.thresholds`: vi `Ngưỡng: {list}`, en `Threshold: {list}`, zh `阈值：{list}`
-- [ ] **Step 1: Write failing tests:** pipeline int `"finding stores thresholdParams and refreshes them each run"`; case int `"case freezes thresholdParams at creation"` (create case, then change the finding's thresholdParams, re-read the case → old values); pdf unit `"Detected by lists the threshold numbers"` (vi packet contains `Ngưỡng:` and `min_count = 1`).
+  - `findings.thresholdParams jsonb null` — `{ values: Record<string,number>; sources: Record<string,ParamSource> }`
+  - `incidentCase.thresholdParams jsonb null` — `{ values; sources; labels: Record<string, { en: string; vi: string; zh?: string }>; units: Record<string, string> }` (labels/units copied from the pack at case creation)
+  - table `rule_override_history(id text pk, projectId text fk→business_project cascade, targetKey text, scopeKey text, old jsonb null, new jsonb null /* params map only */, userId text fk→user set null, at timestamp default now)` + index `(projectId, at)`
+  - `CasePdfInput.thresholds?: { label: string; value: string }[]` (already localised and unit-formatted by `export.ts` from the CASE row)
+  - i18n `cases.pdf.thresholds` (vi `Ngưỡng: {list}`, en `Threshold: {list}`, zh `阈值：{list}`) and `cases.thresholds` for the case page (same three languages)
+- [ ] **Step 1: Write failing tests:** pipeline/repo contract `"finding stores thresholdParams and refreshes them each run"`; case int `"case freezes thresholdParams with labels at creation"` (change the finding afterwards → case unchanged); export int `"PDF threshold line comes from the case row"` (vi packet shows `Số lần huỷ trong ngày: 1`, not `min_count`); `CaseView.test.tsx` `"case page shows the frozen threshold"`.
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** schema + `npm run db:generate` (check `npm run db:generate` reports no changes afterwards), pipeline write, case copy next to `ruleVersion`, PDF line from the CASE row (never the finding).
-- [ ] **Step 4: Run** `npx vitest run --project unit src/lib/intel/cases` then `npx vitest run --project integration src/lib/intel/cases src/lib/intel/pipeline.int.test.ts` → PASS.
+- [ ] **Step 3: Implement** schema + generate migration, pipeline write, case copy next to `ruleVersion` (labels/units from the resolved rule's `params`), export builds the localised list, PDF/case page render it; fix typed fixtures.
+- [ ] **Step 4: Run** `npx vitest run --project unit src/lib/intel src/components/intel/cases`, `npx vitest run --project integration src/lib/intel/cases src/lib/intel/store`, `npx tsc --noEmit` → PASS.
 - [ ] **Step 5: Commit** `feat(intel): findings and cases record the threshold used; override history table`.
 
 ### Task 4: Admin API for thresholds
 
 **Files:**
 - Create: `LAAM/src/app/api/intel/admin/projects/[id]/thresholds/route.ts` (GET, PUT, DELETE)
-- Create: `LAAM/src/lib/intel/admin/thresholds.ts` (repo + view)
-- Modify: `LAAM/src/lib/intel/admin/schemas.ts`, `LAAM/src/test/route-inventory.ts`, `LAAM/src/test/isolation/cases.ts`
-- Test: `LAAM/src/lib/intel/admin/thresholds.int.test.ts`
+- Create: `LAAM/src/lib/intel/admin/thresholds.ts`
+- Modify: `LAAM/src/lib/intel/admin/schemas.ts`, admin error-code map (where `adminErrorResponse` maps codes), `LAAM/src/test/route-inventory.ts`, `LAAM/src/test/isolation/cases.ts` (+ route loader)
+- Test: `LAAM/src/lib/intel/admin/thresholds.int.test.ts` (route-level, using the existing admin route test pattern / isolation `t.callRoute`)
 
 **Interfaces:**
-- Consumes: Tasks 1–3; `adminSession`, `parseBody`, `adminErrorResponse`, `inActorOrg`, `sourceStoreCodes`.
+- Consumes: Tasks 1–3; `adminSession`, `parseBody`, `adminErrorResponse`, the `orgOfUser` pattern used by `admin/repo.ts` (`inActorOrg` is not exported), `installedRules` for the project, `sourceStoreCodes`.
 - Produces:
-  - `GET ?location=<code>` → `{ rules: ThresholdRuleView[]; history: ThresholdHistoryView[] }` where `ThresholdRuleView = { ruleId, name: {en,vi}, editable: boolean /* false when a custom condition is active */, params: { name, label, unit, min, max, pack: number, value: number, source: ParamSource }[], status: "default"|"edited" }`; history newest first, max 50.
-  - `PUT` body `thresholdBody = z.strictObject({ ruleId: z.string(), location: z.string().optional(), params: z.record(z.string(), z.number()) })` → merges into the row's `value` (keeps foreign keys like `condition`, `cooldown_days`), writes `rule_override_history` and `audit_log` action `intel.threshold.update` in one transaction.
-  - `DELETE ?ruleId=&location=` → removes only `params` from the row (deletes the row when nothing else is left), history + audit `intel.threshold.reset`.
-  - Errors 400: unknown rule, rule without params, unknown param, value outside min/max, location not in `sourceStoreCodes` (on source timeout: allow stores seen in findings and scopes only), severity tiers out of order for the comparison direction (direction inferred from each tier's operator; if it cannot be inferred the tier param is not editable).
-- [ ] **Step 1: Write failing int tests:** `"owner reads pack defaults with sources"`, `"PUT store value then GET shows source location"`, `"PUT keeps an existing condition/cooldown key"`, `"out-of-range, unknown param, unknown store → 400 and nothing written"`, `"DELETE restores the default and logs history"`, `"member (store manager) gets 403"`, isolation case `"other org's project is 404"`.
+  - `export async function listThresholds(db, projectId, actorId, location?: string, deps?: { loadRules?: (projectId: string) => Promise<Rule[]> }): Promise<ThresholdsView>` (no installed rules → `{ rules: [], history: [] }`)
+  - `ThresholdsView = { rules: ThresholdRuleView[]; history: ThresholdHistoryView[] }`
+  - `ThresholdRuleView = { ruleId: string; name: { en: string; vi: string }; status: "default" | "edited" | "provisional"; editable: boolean /* false when a custom condition is active at this scope */; params: { name: string; label: { en; vi; zh? }; unit: "count"|"currency"|"percent"|"days"|"ratio"; min: number; max: number; pack: number; value: number; source: ParamSource; stale?: "unknown_param" | "param_out_of_range" }[] }`
+  - `ThresholdHistoryView = { at: string; userName: string | null; ruleId: string; scope: { location?: string }; old: Record<string, number> | null; new: Record<string, number> | null }` (newest first, max 50)
+  - `PUT` body `thresholdBody = z.strictObject({ ruleId: z.string(), location: z.string().optional(), params: z.record(z.string(), z.number()) })` — merges PER KEY into the row's `value.params`, keeps other keys (`condition`, `cooldown_days`, ...), inside one transaction with `SELECT … FOR UPDATE` on the row; writes history (params map only) and `audit_log` `intel.threshold.update`.
+  - `DELETE ?ruleId=&location=&param=` — removes one param (or all params when `param` absent); deletes the row when its `value` becomes empty; history + audit `intel.threshold.reset`; no store validation.
+  - Valid stores = stores seen in findings ∪ `sourceStoreCodes` (the store picker's set, `api/intel/admin/options/route.ts:18`).
+  - Tier check: after merging, sample a grid of `value` (and `compare_value` points 0.5×/1×/2× of a positive base) and require `truthset(critical) ⊆ truthset(high) ⊆ … ⊆ truthset(condition)` for the tiers present.
+  - Error codes (400): `threshold_unknown_rule`, `threshold_not_editable`, `threshold_unknown_param`, `threshold_out_of_range`, `threshold_unknown_store`, `threshold_tier_order`.
+  - Isolation case ids: `thresholds.get-foreign`, `thresholds.put-foreign`, `thresholds.delete-foreign`.
+- [ ] **Step 1: Write failing tests:** `"owner reads pack defaults with sources"`; `"PUT store value then GET shows source location; unset params still follow the project"`; `"PUT merges one key and keeps condition/cooldown"`; `"out-of-range, unknown param, unknown store, non-nested tiers → 400 and nothing written"` (tier case uses RET-MARGIN-001 and RET-SALES-001 shapes, which must ACCEPT their pack defaults); `"DELETE one param restores its default and logs history"`; `"stale stored param is reported"`; `"member gets 403"`; isolation cases for another org's project.
 - [ ] **Step 2: Run** `npx vitest run --project integration src/lib/intel/admin/thresholds.int.test.ts` → FAIL.
-- [ ] **Step 3: Implement** route + repo + inventory/isolation entries.
-- [ ] **Step 4: Run** the int test + `npx vitest run --project integration src/test/isolation` → PASS.
+- [ ] **Step 3: Implement** route + module + inventory/isolation/loader entries + error codes (with vi/en/zh messages where the admin UI maps codes).
+- [ ] **Step 4: Run** the int test + `npx vitest run --project integration src/test/isolation` + `npx tsc --noEmit` → PASS.
 - [ ] **Step 5: Commit** `feat(intel): admin API for rule thresholds with history`.
 
 ### Task 5: UI — "Ngưỡng cảnh báo" section and finding shortcut
 
 **Files:**
 - Create: `LAAM/src/components/intel/admin/ThresholdsSection.tsx` (+ `.test.tsx`)
-- Modify: `LAAM/src/components/intel/admin/ProjectDetail.tsx` (after `ScheduleSection`, ~66-74), `adminApi.ts` (`getThresholds`, `putThreshold`, `resetThreshold`), `LAAM/src/i18n/dictionaries/intelAdmin.ts`, the finding detail action panel (shortcut link)
-- Test: `ThresholdsSection.test.tsx`, finding detail test
+- Modify: `LAAM/src/components/intel/admin/ProjectDetail.tsx` (after `ScheduleSection`), `adminApi.ts` (`getThresholds`, `putThreshold`, `resetThreshold`), `LAAM/src/i18n/dictionaries/intelAdmin.ts`
+- Modify: `LAAM/src/lib/intel/home/load.ts` (finding model: `thresholds: { label; value; unit }[] | null`, `canEditThresholds: boolean` = viewer is org owner/admin, `projectId`), `LAAM/src/app/(app)/home/findings/[id]/FindingView.tsx`
+- Test: `ThresholdsSection.test.tsx`, `LAAM/src/app/(app)/home/findings/[id]/page.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 4 API and view types.
-- Produces: section with id `thresholds`, each rule block anchor `threshold-<ruleId>`; store picker ("Tất cả cửa hàng" + project stores from `adminApi.options`); per param a number input with unit and bounds, the source text ("· từ toàn dự án" / "· riêng cửa hàng này" / "· mặc định"), Lưu, Khôi phục mặc định; a non-editable rule shows "Biểu thức riêng (chỉ đọc)"; collapsed history; note "Áp dụng từ lần phân tích kế tiếp". Finding page: owner/admin see `Ngưỡng: … · Chỉnh` linking to `/settings/business-projects/<id>#threshold-<ruleId>`; others see only the numbers.
-- [ ] **Step 1: Write failing tests:** `"shows pack defaults and the source of each value"`, `"saving a store value calls putThreshold with location"`, `"input outside bounds blocks Save"`, `"reset calls resetThreshold"`, `"custom-expression rule is read-only"`, finding page `"owner sees Chỉnh link with the rule anchor; member does not"`. i18n test: every new key has vi/en/zh.
-- [ ] **Step 2: Run** `npx vitest run --project unit src/components/intel/admin src/components/intel/detail` → FAIL.
-- [ ] **Step 3: Implement**, reusing `adminUi.tsx`/`adminStyles.ts` patterns of `ScheduleSection`.
+- Consumes: Task 4 views and endpoints.
+- Produces: section `id="thresholds"`, each rule `id="threshold-<ruleId>"`; store picker ("Tất cả cửa hàng" + `adminApi.options` stores); per param a number input with unit text (count / currency / percent / days / ratio "lần (×)"), bounds, source text ("· từ toàn dự án" / "· riêng cửa hàng này" / "· mặc định"), stale warning; Save sends ONLY changed params; per-param "Khôi phục mặc định"; non-editable rule shows "Biểu thức riêng (chỉ đọc)"; collapsed history; note "Áp dụng từ lần phân tích kế tiếp". After data loads, if `location.hash` targets a rule, scroll it into view. Finding page: owner/admin see `Ngưỡng: … · Chỉnh` → `/settings/business-projects/<projectId>#threshold-<ruleId>`; others see only the numbers.
+- [ ] **Step 1: Write failing tests:** `"shows pack defaults and the source of each value"`, `"saving sends only the changed param with location"`, `"input outside bounds blocks Save"`, `"per-param reset calls resetThreshold with param"`, `"custom-expression rule is read-only"`, `"stale param shows a warning"`, `"hash anchor scrolls to the rule after load"`; `page.test.tsx`: `"owner sees Chỉnh link with the rule anchor; store manager sees numbers only"`; i18n: every new key has vi/en/zh.
+- [ ] **Step 2: Run** `npx vitest run --project unit src/components/intel/admin "src/app/(app)/home/findings"` → FAIL.
+- [ ] **Step 3: Implement** reusing `adminUi.tsx` / `adminStyles.ts` patterns of `ScheduleSection`.
 - [ ] **Step 4: Run** tests → PASS; `npx tsc --noEmit`; `npm run build` → success.
 - [ ] **Step 5: Commit** `feat(intel): alert thresholds section on project settings`.
-
-### Task 6: Packs — convert rules to params; prove defaults unchanged
-
-**Files:**
-- Modify: `ennam.kg.packs/retail/laam/rules.yaml`, `ennam.kg.packs/pharmacy/laam/rules.yaml`, `ennam.kg.packs/CHANGELOG.md` (Unreleased entry, no version bump)
-- Create: `LAAM/src/lib/intel/pack/fixtures/rules-0.7.7-expressions.json` (old condition / severity / impact / driver strings per rule, extracted once from the packs at commit 794de06)
-- Create: `LAAM/src/lib/intel/pack/params-equivalence.test.ts`
-- Modify: `LAAM/src/lib/intel/pack/packs-content.test.ts` (PROVISIONAL map ~37-46, "thresholds are copied from the request" ~136-160 → expression + param defaults; new guards)
-
-**Interfaces:**
-- Consumes: Tasks 1–2.
-- Produces (pack data): every one of the 17 retail + 2 pharmacy rules with a numeric condition gets `params` whose defaults equal the replaced literals **in the same unit**; the 5 rules whose lowest tier repeats the trigger (RET-SALES-001 warning, RET-MARGIN-001 warning, RET-VENDOR-001 warning, RET-INV-003 medium, PH-MARGIN-001 high) use the trigger param in that tier, other tiers own params; RET-REF-004 and RET-X-REPRINT-001 get `min_count` default 1; RET-VOID-001 `min_sample` 50 becomes a param; RET-VOID-002 exactly `params: { min_count: {default 2, min 1, max 50, unit count}, min_amount: {default 200, min 0, max 100000, unit currency} }`, `condition: "sample_size >= min_count or value >= min_amount"`. Labels vi + en (+ zh where the pack has zh). Rule `version` NOT bumped.
-- [ ] **Step 1: Write failing test** `params-equivalence.test.ts`: `"every rule expression gives the same result with default params"` — for each rule and each of condition, every severity tier, impact, driver.expr: evaluate the fixture's old string and the new expression with default params on a grid built from the rule's literals (each literal, literal ± 1e-9, 0, 2× literal) for every variable; boolean equality for conditions/tiers, numeric equality for impact/driver. Guard tests in `packs-content.test.ts`: `"no severity tier repeats the trigger literal"`, `"every params default is within bounds and labelled in vi and en"`.
-- [ ] **Step 2: Run** `npx vitest run --project unit src/lib/intel/pack` → FAIL (packs not converted).
-- [ ] **Step 3: Convert** the packs' YAML; update CHANGELOG ("params cho ngưỡng; kết quả mặc định không đổi").
-  Add to `ennam.kg.packs/PACK-PUBLISHING-GUIDE.md`: how to declare `params` (unit = the replaced literal's unit, bounds, labels), and that renaming a rule or a param orphans stored customer thresholds (`unknownOverrideTargets` / param fallback) — keep names stable.
-- [ ] **Step 4: Run** `npx vitest run --project unit src/lib/intel` → PASS; then the full LAAM unit suite `npx vitest run --project unit` → no new failure.
-- [ ] **Step 5: Commit** (two repos, own paths only): packs `feat(packs): named threshold params for every numeric rule (defaults unchanged)`; LAAM `test(intel): params equivalence and pack guards`.
