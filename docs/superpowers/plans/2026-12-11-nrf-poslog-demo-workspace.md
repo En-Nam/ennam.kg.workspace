@@ -1,4 +1,4 @@
-# NRF POSLog demo workspace Implementation Plan (v2.1)
+# NRF POSLog demo workspace Implementation Plan (v2.2)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -56,7 +56,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM pos.tender t JOIN txn USIN
 
 ## Execution order and parallelism
 
-- Wave A: Task 1 ∥ Task 4 ∥ Task 5 (Task 4 and 5 touch different files; Task 5 owns `test_export_poslog.py`). Task 2 starts after Task 1's Go files are committed (both compile package `ennam.kg.go/internal/intel`); Task 2 may run in parallel with Task 4/5.
+- Wave A: Task 1 ∥ Task 4 (Task 5 was re-scoped after wave A — it now needs Task 3's crosswalk for its round-trip test). Task 2 starts after Task 1's Go files are committed (both compile package `ennam.kg.go/internal/intel`); Task 2 may run in parallel with Task 4/5.
 - Wave B: Task 3 (needs Task 1; starts after Task 2's packs commit because both use the packs working tree and the :5433 DB). Wave C: Task 6 (needs 2, 3). Then Task 7 → Task 8 → Task 9. Task 8 Steps 1–2 (scripts + tests) may run in any wave.
 
 ---
@@ -136,20 +136,25 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM pos.tender t JOIN txn USIN
 - [ ] **Step 2–4:** run → FAIL; implement (stdlib `xml.etree`); run `uv run pytest tests/landed_ingest/test_sanitize_poslog.py` → PASS + ruff.
 - [ ] **Step 5: Commit** `feat(landed-demo): config-driven POSLog sanitizer`.
 
-### Task 5: `nrf` dialect for `export_poslog.py`
+### Task 5: Landed canonical records → NRF POSLog XML (history source = the T-log demo project)
+
+Owner decision 2026-12-11: the history comes from the local landed DB (project "Pharmacy Demo (T-log)", `project_id 48bd45cc-8f18-4ebb-bde0-e4807a80b890`, data PH-001..PH-005 continuous 2026-09-15..2026-12-08), not from `pharmacy_demo` (ends 2026-11-08). Read-only; the T-log project is never written. This replaces the spec §5 `export_poslog.py --dialect nrf` design; `export_poslog.py` is not changed.
 
 **Files:**
-- Modify: `ennam.kg.python/scripts/landed_demo/export_poslog.py` (`main` :572, `_day_key` :480, `build_sale` :170, `build_refund` :261, `build_post_void` :311, `_header` :118, `_original_ref` :135).
-- Test: `ennam.kg.python/tests/landed_ingest/test_export_poslog.py` (needs `PHARMACY_DEMO_URL`).
+- Create: `ennam.kg.python/scripts/landed_demo/dump_landed_records.sh` (runs `docker exec daab-postgres psql -d ennam_landed` with `SET default_transaction_read_only=on`, `COPY (SELECT entity, location_id, business_date, natural_key, data FROM landed_record WHERE project_id = :pid AND business_date BETWEEN :from AND :to [plus all location/product/employee rows]) TO STDOUT` as JSON lines → `.superpowers/nrf-demo/landed/<entity>.jsonl`; no DSN, no password needed; refuses to run without `--project` and `--from/--to`).
+- Create: `ennam.kg.python/scripts/landed_demo/landed_to_nrf.py` (pure converter: JSONL dir → one NRF POSLog file per store per business date `<out>/<store>/<YYYY-MM-DD>.xml`, plus master CSVs `location.csv`, `product.csv`, `employee.csv` in the format of `scripts/landed/qa/post-void/master/`).
+- Test: `ennam.kg.python/tests/landed_ingest/test_landed_to_nrf.py` (hand-built small JSONL fixture under `tests/landed_ingest/fixtures/landed_jsonl/` — synthetic values, same field names as the canonical model).
 
 **Interfaces:**
-- Flags: `--dialect {poslog,nrf}` (default `poslog`, output byte-identical to today), `--relabel-store PH-001=00440,PH-002=00441,PH-003=00442,PH-004=00443,PH-005=00444` (header, every original reference, `_day_key`), `--skip-date 2026-12-09` (repeatable). NRF output mirrors Huy's element names: `RetailStoreID`, `WorkstationID`, `SequenceNumber`, `BusinessDayDate`, `BeginDateTime`/`EndDateTime` with the America/New_York offset from `zoneinfo`, `OperatorID`, `RetailTransaction@TransactionStatus="Finished"`, return lines negative in ExtendedAmount/Quantity/Totals (unit prices positive), `Return/TransactionLink`, `ControlTransaction/PostVoid/TransactionLink` without `@TypeCode`, `Tender@TenderType` + `CreditDebit/@CardType`, refund tender with the source refund method, no `@RX`/`ItemAttributes`; exchanges if the source has them; a source cancel (the poslog dialect writes `TransactionStatus="Cancelled"`) is written as `Transaction@CancelFlag="true"`, the shape the nrf crosswalk reads (test `test_cancel_written_as_cancel_flag`).
+- CLI `uv run python scripts/landed_demo/landed_to_nrf.py --in <jsonl dir> --out <dir> --relabel-store PH-001=00440,PH-002=00441,PH-003=00442,PH-004=00443,PH-005=00444 --skip-date 2026-12-09 [--skip-date …] --tz America/New_York`; `convert(records: Iterable[dict], cfg: ConvertConfig) -> dict[tuple[str, date], bytes]`.
+- Canonical → NRF (the inverse of the Task 3 crosswalk; element names exactly as in Huy's file): `sale` → `Transaction` (`RetailStoreID`, `WorkstationID` from terminal, `SequenceNumber` from the sale natural key, `BusinessDayDate`, `BeginDateTime`/`EndDateTime` with the America/New_York offset from `zoneinfo`, `OperatorID`, `CurrencyCode USD`, `RetailTransaction@TransactionStatus="Finished"`); `sale_line` → `LineItem/Sale` (return lines → `LineItem/Return` with NEGATIVE `Quantity`/`ExtendedAmount`, positive unit prices, `Return/TransactionLink` to the original sale when known); `tender` → `LineItem/Tender@TenderType` (`CreditDebit` + `@CardType` for credit/debit; refund tenders negative); totals `Total[@TotalType]` incl. `TransactionTaxAmount`; return-only sale → return transaction with negative totals; post-void `void` → `ControlTransaction/PostVoid` with `TransactionLink` to the voided sale and negative `Amount`; `transaction_cancel` void → `Transaction@CancelFlag="true"`; training register events → `@TrainingModeFlag="true"`; `price_override` → the line's price modifier as the crosswalk reads it. Store codes relabelled everywhere (header, links, file path). No sensitive fields are emitted (none exist in canonical data).
+- Round-trip contract: converting a fixture and ingesting the result with the `nrf-poslog-6.0` crosswalk reproduces the fixture's canonical records (ids aside) — sale/sale_line/tender/refund/void counts, amounts, signs, links.
 
-- [ ] **Step 0: Check source** (read-only, `PHARMACY_DEMO_URL`): rows for PH-001..PH-005 between 2026-09-15 and 2026-12-10; the refund payment-method column (name it); exchanges yes/no; count of sales after 19:00 local per store. Missing range → NEEDS_CONTEXT.
-- [ ] **Step 1: Capture baseline:** before editing, export PH-001 2026-10-01..07 with the current script to a scratch dir.
-- [ ] **Step 2: Failing tests:** `test_default_dialect_unchanged` (bytes equal the Step 1 baseline), `test_nrf_shape_matches_reference_elements` (names ⊆ a reference list written in the test), `test_relabel_store_everywhere`, `test_skip_date`, `test_offset_uses_zoneinfo_and_keeps_business_date` (19:30 ET on 2026-10-20 → −04:00 and BusinessDayDate 2026-10-20; on 2026-11-20 → −05:00), `test_return_negative_and_linked`, `test_nrf_output_ingests_with_nrf_crosswalk` (`skipif(not (PACKS/'retail/daab/crosswalks/nrf-poslog-6.0.yaml').exists())`; after Task 3 it runs: counts > 0, no coercion errors — Tasks 3 and 6 report it as RUN).
-- [ ] **Step 3–4:** run → FAIL; implement; `PHARMACY_DEMO_URL=… uv run pytest tests/landed_ingest/test_export_poslog.py` → PASS + ruff.
-- [ ] **Step 5: Commit** `feat(landed-demo): nrf POSLog dialect, store relabel, skip-date`.
+- [ ] **Step 0: Dump** (controller-approved read-only): run `dump_landed_records.sh --project 48bd45cc-8f18-4ebb-bde0-e4807a80b890 --from 2026-09-15 --to 2026-12-08` → report per entity/store counts; confirm continuous dates and count sales after 19:00 local per store.
+- [ ] **Step 1: Failing tests** (`test_landed_to_nrf.py`): `test_element_names_match_reference` (names ⊆ a reference list written in the test), `test_relabel_store_everywhere`, `test_skip_date`, `test_offset_uses_zoneinfo_and_keeps_business_date` (19:30 ET on 2026-10-20 → −04:00, BusinessDayDate 2026-10-20; 2026-11-20 → −05:00), `test_return_negative_and_linked`, `test_post_void_control_transaction`, `test_cancel_flag_and_training_flag`, `test_tender_card_type_split`, `test_deterministic_bytes`, `test_masters_csv_shape`, `test_round_trip_through_nrf_crosswalk` (fixture → XML → ingest with `load_crosswalk("nrf-poslog-6.0")` → same counts/amounts/signs/links).
+- [ ] **Step 2–3:** run → FAIL; implement; `uv run pytest tests/landed_ingest/test_landed_to_nrf.py` → PASS + ruff.
+- [ ] **Step 4:** convert the Step 0 dump into `.superpowers/nrf-demo/history/` and masters; report file counts and totals per store (net sales per store over the window from the canonical records vs from re-parsing the XML with the crosswalk — must match).
+- [ ] **Step 5: Commit** `feat(landed-demo): landed records to NRF POSLog converter`.
 
 ### Task 6: Pack 0.7.8 version bump and pins
 
@@ -170,9 +175,9 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM pos.tender t JOIN txn USIN
 - Master CSVs follow `scripts/landed/qa/post-void/master/{location,product,employee}.csv` (location has `timezone`).
 
 - [ ] **Step 0: Pre-flight (controller):** add `.superpowers/nrf-demo/` to `.git/info/exclude`, `git check-ignore` it; rebuild + restart from the branch: `docker compose up -d --build kg-server worker kg-bridge` (workspace), LAAM `docker build -t laam-app:latest . && docker compose up -d app`; confirm local DAAB and LAAM `PACKS_DIR` point at the packs repo root (0.7.8); `GET` the crosswalk list includes `nrf-poslog-6.0`; LAAM Settings shows RET-VOID-002 params; `LANDED_AI_URL` still logs in (restore if not). (The "before" value was recorded before wave A.)
-- [ ] **Step 1:** synthetic employee = the PH-001 employee with the most transactions 2026-09-15..2026-12-10 → `sanitize_poslog.toml` `"3830" = <id>`.
-- [ ] **Step 2:** catalogs: stores 00440–00444 (names from pharmacy_demo, tz `America/New_York`), products (incl. SKU `123456789`, non-regulated, with a category), employees (incl. the mapped one); same relabel table.
-- [ ] **Step 3:** the controller creates project "AIOS POSLog Demo" in the local DAAB dashboard (:3500) — project creation is UI-only for this run; `Driver.enable` enables retail + pharmacy; set the intel project setting `ProjectSettings.Timezone` (`ennam.kg.go/internal/intel/engine/availability.go:220`) to `America/New_York` through the project's intel settings (the location CSV `timezone` column does NOT cover bucketing when that setting is unset); run `build_nrf_demo.py` (history with `--dialect nrf --relabel-store … --skip-date 2026-12-09`, then sanitized 09/12). Re-upload the 09/12 file once → `unchanged`.
+- [ ] **Step 1:** synthetic employee = the PH-001 employee with the most sales 2026-09-15..2026-12-08 in the Task 5 dump → `sanitize_poslog.toml` `"3830" = <id>`.
+- [ ] **Step 2:** catalogs = Task 5 masters (stores 00440–00444 with tz `America/New_York`, products, employees) plus SKU `123456789` (non-regulated, with a category) added to product.csv; same relabel table.
+- [ ] **Step 3:** the controller creates project "AIOS POSLog Demo" in the local DAAB dashboard (:3500) — project creation is UI-only for this run; `Driver.enable` enables retail + pharmacy; set the intel project setting `ProjectSettings.Timezone` (`ennam.kg.go/internal/intel/engine/availability.go:220`) to `America/New_York` through the project's intel settings (the location CSV `timezone` column does NOT cover bucketing when that setting is unset); run `build_nrf_demo.py` (history = Task 5 output in `.superpowers/nrf-demo/history/` and its masters, then sanitized 09/12). Re-upload the 09/12 file once → `unchanged`.
 - [ ] **Step 4:** run `reconcile_poslog_day.sql` for 00440 / 2026-12-09 through `kg_query_datasource` on the demo project's landed datasource (empty result = FAIL) → Global Constraints values; `kg_get_metrics` → `retail.net_sales` 400, `retail.avg_ticket` 80, `sc_net_sales_tlog` 500, `sr_value` with `function=refund` 100, `sc_tax` 32.50; a synthetic 00440 sale on 2026-12-08 after 19:00 ET counts on 12-08; 09/12 evidence shows names, not codes.
 - [ ] **Step 5:** crosswalk fix after upload → replay (`POST …/batches/{id}/replay`, `allow_supersede`). Restore `landed_ai` if needed. Commit scripts + README: `feat(landed-demo): NRF demo driver, reconciliation SQL`.
 
