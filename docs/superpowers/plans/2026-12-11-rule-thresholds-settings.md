@@ -110,14 +110,14 @@ Tasks 1 → 2 → 6 → 3 → 4 → 5. Task 6 needs the schema (1) and evaluator
 **Interfaces:**
 - Consumes: Task 2 `EffectiveParams`.
 - Produces:
-  - `findings.thresholdParams jsonb null` — `{ values: Record<string,number>; sources: Record<string,ParamSource> }`
-  - `incidentCase.thresholdParams jsonb null` — `{ values; sources; labels: Record<string, { en: string; vi: string; zh?: string }>; units: Record<string, string> }` (labels/units copied from the pack at case creation)
+  - `findings.thresholdParams jsonb null` — `{ values: Record<string,number>; sources: Record<string,ParamSource>; labels: Record<string, { en: string; vi: string; zh?: string }>; units: Record<string, string> }` (the pipeline fills labels/units from the resolved rule's `params`)
+  - `incidentCase.thresholdParams jsonb null` — same shape, copied VERBATIM from the finding row at case creation (`createIncidentCase` only has the finding)
   - table `rule_override_history(id text pk, projectId text fk→business_project cascade, targetKey text, scopeKey text, old jsonb null, new jsonb null /* params map only */, userId text fk→user set null, at timestamp default now)` + index `(projectId, at)`
   - `CasePdfInput.thresholds?: { label: string; value: string }[]` (already localised and unit-formatted by `export.ts` from the CASE row)
   - i18n `cases.pdf.thresholds` (vi `Ngưỡng: {list}`, en `Threshold: {list}`, zh `阈值：{list}`) and `cases.thresholds` for the case page (same three languages)
-- [ ] **Step 1: Write failing tests:** pipeline/repo contract `"finding stores thresholdParams and refreshes them each run"`; case int `"case freezes thresholdParams with labels at creation"` (change the finding afterwards → case unchanged); export int `"PDF threshold line comes from the case row"` (vi packet shows `Số lần huỷ trong ngày: 1`, not `min_count`); `CaseView.test.tsx` `"case page shows the frozen threshold"`.
+- [ ] **Step 1: Write failing tests:** pipeline/repo contract `"finding stores thresholdParams and refreshes them each run"` — run it against the real DB too (set `LAAM_TEST_DATABASE_URL`, or add the same assertion to an existing `store/*.int.test.ts`), the in-memory repo alone does not prove the column; case int `"case freezes thresholdParams with labels at creation"` (change the finding afterwards → case unchanged); export int `"PDF threshold line comes from the case row"` (vi packet shows `Số lần huỷ trong ngày: 1`, not `min_count`); `CaseView.test.tsx` `"case page shows the frozen threshold"`.
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** schema + generate migration, pipeline write, case copy next to `ruleVersion` (labels/units from the resolved rule's `params`), export builds the localised list, PDF/case page render it; fix typed fixtures.
+- [ ] **Step 3: Implement** schema + generate migration, pipeline write, case copy next to `ruleVersion` (verbatim from `finding.thresholdParams`), export builds the localised list, PDF/case page render it; fix typed fixtures.
 - [ ] **Step 4: Run** `npx vitest run --project unit src/lib/intel src/components/intel/cases`, `npx vitest run --project integration src/lib/intel/cases src/lib/intel/store`, `npx tsc --noEmit` → PASS.
 - [ ] **Step 5: Commit** `feat(intel): findings and cases record the threshold used; override history table`.
 
@@ -136,13 +136,13 @@ Tasks 1 → 2 → 6 → 3 → 4 → 5. Task 6 needs the schema (1) and evaluator
   - `ThresholdsView = { rules: ThresholdRuleView[]; history: ThresholdHistoryView[] }`
   - `ThresholdRuleView = { ruleId: string; name: { en: string; vi: string }; status: "default" | "edited" | "provisional"; editable: boolean /* false when a custom condition is active at this scope */; params: { name: string; label: { en; vi; zh? }; unit: "count"|"currency"|"percent"|"days"|"ratio"; min: number; max: number; pack: number; value: number; source: ParamSource; stale?: "unknown_param" | "param_out_of_range" }[] }`
   - `ThresholdHistoryView = { at: string; userName: string | null; ruleId: string; scope: { location?: string }; old: Record<string, number> | null; new: Record<string, number> | null }` (newest first, max 50)
-  - `PUT` body `thresholdBody = z.strictObject({ ruleId: z.string(), location: z.string().optional(), params: z.record(z.string(), z.number()) })` — merges PER KEY into the row's `value.params`, keeps other keys (`condition`, `cooldown_days`, ...), inside one transaction with `SELECT … FOR UPDATE` on the row; writes history (params map only) and `audit_log` `intel.threshold.update`.
+  - `PUT` body `thresholdBody = z.strictObject({ ruleId: z.string(), location: z.string().optional(), params: z.record(z.string(), z.number()) })` — merges PER KEY into the row's `value.params`, keeps other keys (`condition`, `cooldown_days`, ...), inside one transaction: `INSERT … ON CONFLICT DO NOTHING` of an empty row for (project, rule, scopeKey) first, then `SELECT … FOR UPDATE`, then merge (two first saves must not 500 on the unique key); writes history (params map only) and `audit_log` `intel.threshold.update`.
   - `DELETE ?ruleId=&location=&param=` — removes one param (or all params when `param` absent); deletes the row when its `value` becomes empty; history + audit `intel.threshold.reset`; no store validation.
   - Valid stores = stores seen in findings ∪ `sourceStoreCodes` (the store picker's set, `api/intel/admin/options/route.ts:18`).
-  - Tier check: after merging, sample a grid of `value` (and `compare_value` points 0.5×/1×/2× of a positive base) and require `truthset(critical) ⊆ truthset(high) ⊆ … ⊆ truthset(condition)` for the tiers present.
+  - Tier check: after merging, for `compare_value` ∈ {1, 100, 1000} find each tier's and the condition's flip point in `value` by bisection, and evaluate every expression at each flip point and ±1e-9 of it (plus 0 and 2× the largest flip point); require `truthset(critical) ⊆ truthset(high) ⊆ … ⊆ truthset(condition)` on those points for the tiers present.
   - Error codes (400): `threshold_unknown_rule`, `threshold_not_editable`, `threshold_unknown_param`, `threshold_out_of_range`, `threshold_unknown_store`, `threshold_tier_order`.
-  - Isolation case ids: `thresholds.get-foreign`, `thresholds.put-foreign`, `thresholds.delete-foreign`.
-- [ ] **Step 1: Write failing tests:** `"owner reads pack defaults with sources"`; `"PUT store value then GET shows source location; unset params still follow the project"`; `"PUT merges one key and keeps condition/cooldown"`; `"out-of-range, unknown param, unknown store, non-nested tiers → 400 and nothing written"` (tier case uses RET-MARGIN-001 and RET-SALES-001 shapes, which must ACCEPT their pack defaults); `"DELETE one param restores its default and logs history"`; `"stale stored param is reported"`; `"member gets 403"`; isolation cases for another org's project.
+  - Isolation case ids: `intel-admin.thresholds-get-foreign`, `intel-admin.thresholds-put-foreign`, `intel-admin.thresholds-delete-foreign`.
+- [ ] **Step 1: Write failing tests:** `"owner reads pack defaults with sources"`; `"PUT store value then GET shows source location; unset params still follow the project"`; `"PUT merges one key and keeps condition/cooldown"`; `"out-of-range, unknown param, unknown store, non-nested tiers → 400 and nothing written"` (tier case uses RET-MARGIN-001 and RET-SALES-001 shapes, which must ACCEPT their pack defaults; and `"inverted SALES-001 tiers (critical 0.95, high 0.90) are rejected"`); `"DELETE one param restores its default and logs history"`; `"stale stored param is reported"`; `"member gets 403"`; isolation cases for another org's project.
 - [ ] **Step 2: Run** `npx vitest run --project integration src/lib/intel/admin/thresholds.int.test.ts` → FAIL.
 - [ ] **Step 3: Implement** route + module + inventory/isolation/loader entries + error codes (with vi/en/zh messages where the admin UI maps codes).
 - [ ] **Step 4: Run** the int test + `npx vitest run --project integration src/test/isolation` + `npx tsc --noEmit` → PASS.
@@ -153,7 +153,7 @@ Tasks 1 → 2 → 6 → 3 → 4 → 5. Task 6 needs the schema (1) and evaluator
 **Files:**
 - Create: `LAAM/src/components/intel/admin/ThresholdsSection.tsx` (+ `.test.tsx`)
 - Modify: `LAAM/src/components/intel/admin/ProjectDetail.tsx` (after `ScheduleSection`), `adminApi.ts` (`getThresholds`, `putThreshold`, `resetThreshold`), `LAAM/src/i18n/dictionaries/intelAdmin.ts`
-- Modify: `LAAM/src/lib/intel/home/load.ts` (finding model: `thresholds: { label; value; unit }[] | null`, `canEditThresholds: boolean` = viewer is org owner/admin, `projectId`), `LAAM/src/app/(app)/home/findings/[id]/FindingView.tsx`
+- Modify: `LAAM/src/lib/intel/home/load.ts` (finding model: `thresholds: { label; value; unit }[] | null`, `canEditThresholds: boolean` = viewer is org owner/admin, `projectId`, `ruleId`), `LAAM/src/app/(app)/home/findings/[id]/FindingView.tsx`
 - Test: `ThresholdsSection.test.tsx`, `LAAM/src/app/(app)/home/findings/[id]/page.test.tsx`
 
 **Interfaces:**
