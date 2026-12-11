@@ -1,4 +1,4 @@
-# Chuyển file của DAAB và LAAM sang bucket S3 private mới (us-east-2)
+# Chuyển file của DAAB và LAAM sang bucket S3 private có sẵn (us-east-2)
 
 *Ngày 11/12/2026. Áp dụng cho môi trường đang chạy (app.laam.ennam.vn).*
 
@@ -13,7 +13,7 @@ Trong bucket có:
 
 Cả DAAB và LAAM đều đọc và ghi file qua AWS SDK, **không cần bucket public**.
 
-Cách làm: tạo **2 bucket private mới, mỗi app một bucket, đặt luôn ở us-east-2 (Ohio)**, cùng region với hạ tầng hiện có ở Mỹ. Khi server DAAB/LAAM chuyển sang Mỹ thì không phải chuyển file lần nữa.
+Cách làm: dùng bucket private dùng chung có sẵn ở Mỹ **`pshared-us-east-2-private-documents`** (us-east-2, Ohio). Không tạo bucket mới. Mỗi app chỉ được quyền trong thư mục của mình.
 
 **Không khoá (không đổi) bucket public hiện tại.** Bucket này dùng chung, app khác có thể đang cần nó.
 
@@ -23,52 +23,64 @@ Cách làm: tạo **2 bucket private mới, mỗi app một bucket, đặt luôn
 
 | File | Biến | Giá trị cũ | Giá trị mới |
 |---|---|---|---|
-| `laam-app.env` | `LAAM_S3_BUCKET` | `devshared-ap-southeast-1-public-storage` | `ennam-laam-prod-us-east-2` |
+| `laam-app.env` | `LAAM_S3_BUCKET` | `devshared-ap-southeast-1-public-storage` | `pshared-us-east-2-private-documents` |
 | `laam-app.env` | `LAAM_S3_REGION` | `ap-southeast-1` | `us-east-2` |
 | `laam-app.env` | `CASE_EXPORTS_S3_PREFIX` | (chưa có) | `private/laam/case-exports` |
 | `laam-app.env` | `INTEL_MEDIA_S3_PREFIX` | (chưa có) | `media/laam/intel-media` |
-| `kg-server.env` | `AWS_STORAGE_BUCKET_NAME` | `devshared-ap-southeast-1-public-storage` | `ennam-daab-prod-us-east-2` |
+| `kg-server.env` | `AWS_STORAGE_BUCKET_NAME` | `devshared-ap-southeast-1-public-storage` | `pshared-us-east-2-private-documents` |
 | `kg-server.env` | `AWS_S3_REGION_NAME` | `ap-southeast-1` | `us-east-2` |
 
-Tên các thư mục bên trong bucket giữ nguyên, nên việc copy là copy 1:1.
+Tên các thư mục giữ nguyên (`media/daab/`, `media/laam/`, `private/laam/`), nên việc copy là copy 1:1. Trước khi copy, kiểm tra trong bucket `pshared-us-east-2-private-documents` **chưa có** các thư mục này của app khác.
 
 `INTEL_MEDIA_BASE_URL` trong `laam-app.env` **tạm giữ** cho tới khi xong bước 6, rồi xoá ở bước 8.
 
 ## 3. Các bước làm (theo đúng thứ tự)
 
-### Bước 1. Tạo 2 bucket
-Trong S3 console, chọn region **US East (Ohio) us-east-2** → **Create bucket**, làm 2 lần:
-- `ennam-laam-prod-us-east-2`
-- `ennam-daab-prod-us-east-2`
+### Bước 1. Kiểm tra bucket chặn public
+Trong S3 console, mở `pshared-us-east-2-private-documents` → tab **Permissions**:
+- **Block public access**: cả 4 mục phải **On**.
+- **Bucket policy**: không có dòng nào cho `"Principal": "*"` quyền `s3:GetObject`.
 
-Với mỗi bucket:
-- **Block all public access**: để **On** (mặc định).
-- **Object Ownership**: để mặc định "ACLs disabled".
-- **Default encryption**: để mặc định (SSE-S3).
-- Các mục khác để mặc định.
-
-Tên bucket là duy nhất trên toàn AWS. Nếu tên đã có người dùng, đặt tên khác rồi sửa lại `LAAM_S3_BUCKET` / `AWS_STORAGE_BUCKET_NAME` trong env và tên bucket trong các lệnh, policy bên dưới.
+Chỉ xem, **không đổi** cấu hình bucket (bucket dùng chung).
 
 ### Bước 2. Cấp quyền IAM
 
 Hiện DAAB và LAAM (và cả máy dev) dùng **chung một access key**. Nên làm như sau:
 - Tạo **2 IAM user (hoặc 2 role cho ECS task)** riêng cho DAAB và LAAM, mỗi bên một access key mới.
-- Gắn policy dưới đây. Mỗi app được dùng **toàn bộ bucket của mình**, không đụng được bucket của app kia.
+- Gắn policy dưới đây. Mỗi app chỉ được đụng **thư mục của mình** trong bucket dùng chung.
 
-**LAAM:**
+**LAAM** (giống danh sách trong `LAAM/docs/DEPLOYMENT.md`, mục S3):
 ```json
 {
   "Version": "2012-10-17",
   "Statement": [
     {
       "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": [
+        "arn:aws:s3:::pshared-us-east-2-private-documents/media/laam/avatars/*",
+        "arn:aws:s3:::pshared-us-east-2-private-documents/media/laam/org-logos/*",
+        "arn:aws:s3:::pshared-us-east-2-private-documents/private/laam/case-exports/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::ennam-laam-prod-us-east-2/*"
+      "Resource": ["arn:aws:s3:::pshared-us-east-2-private-documents/media/laam/chat/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::pshared-us-east-2-private-documents/media/laam/intel-media/*"]
     },
     {
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::ennam-laam-prod-us-east-2"
+      "Resource": "arn:aws:s3:::pshared-us-east-2-private-documents",
+      "Condition": { "StringLike": { "s3:prefix": [
+        "media/laam/avatars/*", "media/laam/org-logos/*", "media/laam/chat/*",
+        "media/laam/intel-media/*", "private/laam/case-exports/*"
+      ] } }
     }
   ]
 }
@@ -82,18 +94,19 @@ Hiện DAAB và LAAM (và cả máy dev) dùng **chung một access key**. Nên 
     {
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::ennam-daab-prod-us-east-2/*"
+      "Resource": ["arn:aws:s3:::pshared-us-east-2-private-documents/media/daab/*"]
     },
     {
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::ennam-daab-prod-us-east-2"
+      "Resource": "arn:aws:s3:::pshared-us-east-2-private-documents",
+      "Condition": { "StringLike": { "s3:prefix": ["media/daab/*"] } }
     }
   ]
 }
 ```
 
-`s3:ListBucket` để khi file không tồn tại, S3 trả "không tìm thấy" (404) thay vì "AccessDenied".
+`s3:ListBucket` (chỉ trong thư mục của app) để khi file không tồn tại, S3 trả "không tìm thấy" (404) thay vì "AccessDenied". Kiểm tra nhanh sau khi gắn policy: `aws s3api head-object --bucket pshared-us-east-2-private-documents --key media/laam/chat/khong-ton-tai` bằng key của app phải trả **404**. Nếu vẫn ra 403 thì app vẫn chạy bình thường, chỉ khác là file bị thiếu sẽ hiện "Media unavailable" thay vì "không tìm thấy". Có bỏ điều kiện `s3:prefix` hay không là do owner quyết (bỏ thì app liệt kê được tên file của app khác trong bucket chung, nhưng vẫn không đọc được nội dung).
 
 Môi trường hiện tại dùng **access key trong file env** (chưa dùng role của ECS task). Nếu chuyển sang role của ECS task thì gắn policy vào role và **xoá** hai biến key khỏi file env. Nếu vẫn dùng key thì cập nhật key mới vào env:
 - `laam-app.env`: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`;
@@ -102,9 +115,9 @@ Môi trường hiện tại dùng **access key trong file env** (chưa dùng rol
 Nếu chưa kịp tạo user riêng thì có thể tạm gắn **cả hai policy** cho IAM user của key hiện tại, rồi làm bước 9 sau.
 
 #### Key riêng cho máy dev (local)
-Máy dev hiện cũng dùng key của môi trường chính. Máy dev **không dùng bucket prod**. Dùng bucket dev có sẵn `devshared-ap-southeast-1-private-storage` (ap-southeast-1), trong các thư mục `-local`.
+Máy dev hiện cũng dùng key của môi trường chính. Máy dev **không dùng bucket prod**. Dùng bucket private có sẵn ở Singapore **`devshared-ap-southeast-1-am-agents-private`**, trong các thư mục `-local`.
 
-Bước 1 không áp dụng cho bucket dev, nên kiểm tra trước: mở bucket → tab **Permissions** → **Block public access** cả 4 mục phải **On**.
+Kiểm tra bucket này như bước 1: **Block public access** cả 4 mục phải **On**.
 
 Tạo **một IAM user thứ ba cho dev** (ví dụ `ennam-dev-local`):
 
@@ -116,15 +129,15 @@ Tạo **một IAM user thứ ba cho dev** (ví dụ `ennam-dev-local`):
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
       "Resource": [
-        "arn:aws:s3:::devshared-ap-southeast-1-private-storage/media/laam-local/*",
-        "arn:aws:s3:::devshared-ap-southeast-1-private-storage/private/laam-local/*",
-        "arn:aws:s3:::devshared-ap-southeast-1-private-storage/media/daab-local/*"
+        "arn:aws:s3:::devshared-ap-southeast-1-am-agents-private/media/laam-local/*",
+        "arn:aws:s3:::devshared-ap-southeast-1-am-agents-private/private/laam-local/*",
+        "arn:aws:s3:::devshared-ap-southeast-1-am-agents-private/media/daab-local/*"
       ]
     },
     {
       "Effect": "Allow",
       "Action": "s3:ListBucket",
-      "Resource": "arn:aws:s3:::devshared-ap-southeast-1-private-storage",
+      "Resource": "arn:aws:s3:::devshared-ap-southeast-1-am-agents-private",
       "Condition": { "StringLike": { "s3:prefix": [
         "media/laam-local/*", "private/laam-local/*", "media/daab-local/*"
       ] } }
@@ -137,34 +150,33 @@ Gửi access key của user này cho dev team (qua kênh bảo mật, không g�
 
 | App | Biến | Giá trị |
 |---|---|---|
-| LAAM (`LAAM/.env`) | `LAAM_S3_BUCKET` | `devshared-ap-southeast-1-private-storage` |
+| LAAM (`LAAM/.env`) | `LAAM_S3_BUCKET` | `devshared-ap-southeast-1-am-agents-private` |
 | | `LAAM_S3_REGION` | `ap-southeast-1` |
 | | `AVATAR_S3_PREFIX` | `media/laam-local/avatars` |
 | | `ORG_LOGO_S3_PREFIX` | `media/laam-local/org-logos` |
 | | `CHAT_FILES_S3_PREFIX` | `media/laam-local/chat` |
 | | `CASE_EXPORTS_S3_PREFIX` | `private/laam-local/case-exports` |
 | | `INTEL_MEDIA_S3_PREFIX` | `media/laam-local/intel-media` |
-| DAAB (`.env` ở thư mục gốc workspace) | `AWS_STORAGE_BUCKET_NAME` | `devshared-ap-southeast-1-private-storage` |
+| DAAB (`.env` ở thư mục gốc workspace) | `AWS_STORAGE_BUCKET_NAME` | `devshared-ap-southeast-1-am-agents-private` |
 | | `AWS_S3_REGION_NAME` | `ap-southeast-1` |
 | | `AWS_MAIN_FOLDER` | `media/daab-local` |
 | Cả hai | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Key của user dev |
 
 **Phải gửi key dev trước bước 9.** Ở bước 9, key cũ bị vô hiệu hoá; nếu máy dev chưa có key mới thì upload và xem file ở local sẽ lỗi.
 
-### Bước 3. Copy file cũ sang bucket mới
+### Bước 3. Copy file cũ sang bucket private
 Chạy bằng tài khoản có quyền đọc bucket nguồn và ghi bucket đích:
 
 ```bash
 SRC=s3://devshared-ap-southeast-1-public-storage
-LAAM=s3://ennam-laam-prod-us-east-2
-DAAB=s3://ennam-daab-prod-us-east-2
+DST=s3://pshared-us-east-2-private-documents
 
-aws s3 sync "$SRC/media/daab/"   "$DAAB/media/daab/"   --source-region ap-southeast-1 --region us-east-2
-aws s3 sync "$SRC/media/laam/"   "$LAAM/media/laam/"   --source-region ap-southeast-1 --region us-east-2
-aws s3 sync "$SRC/private/laam/" "$LAAM/private/laam/" --source-region ap-southeast-1 --region us-east-2
+aws s3 sync "$SRC/media/daab/"   "$DST/media/daab/"   --source-region ap-southeast-1 --region us-east-2
+aws s3 sync "$SRC/media/laam/"   "$DST/media/laam/"   --source-region ap-southeast-1 --region us-east-2
+aws s3 sync "$SRC/private/laam/" "$DST/private/laam/" --source-region ap-southeast-1 --region us-east-2
 
 # Video/ảnh bằng chứng demo (bucket nguồn cũng ở us-east-2)
-aws s3 sync s3://salonbookly-us-east-2-public-storage/laam-demo/ "$LAAM/media/laam/intel-media/" --region us-east-2
+aws s3 sync s3://salonbookly-us-east-2-public-storage/laam-demo/ "$DST/media/laam/intel-media/" --region us-east-2
 ```
 
 ### Bước 4. Cập nhật env, báo team dev deploy
@@ -200,15 +212,14 @@ SEED_CONFIRM=yes node --env-file=<file env> node_modules/.bin/tsx scripts/migrat
 - [ ] Mở một case có bằng chứng: xem được media. Export PDF thành công và tải về được.
 - [ ] DAAB: upload một file T-log/CSV thành công, dữ liệu được xử lý như bình thường.
 
-Kiểm tra bucket mới không mở công khai (thay `<key>` bằng một file có thật trong mỗi bucket):
+Kiểm tra bucket không mở công khai (thay `<key>` bằng một file có thật, ví dụ một file trong `media/laam/chat/`):
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://ennam-laam-prod-us-east-2.s3.us-east-2.amazonaws.com/<key>
-curl -s -o /dev/null -w "%{http_code}\n" https://ennam-daab-prod-us-east-2.s3.us-east-2.amazonaws.com/<key>
+curl -s -o /dev/null -w "%{http_code}\n" https://pshared-us-east-2-private-documents.s3.us-east-2.amazonaws.com/<key>
 ```
 Kết quả phải là **403**.
 
 ### Bước 8. Bỏ biến cũ
-Xoá dòng `INTEL_MEDIA_BASE_URL=...` trong `laam-app.env` rồi deploy lại LAAM. Kiểm tra lại mục media ở bước 7.
+Xoá dòng `INTEL_MEDIA_BASE_URL=...` trong `laam-app.env`. Biến này có hiệu lực ở lần deploy tiếp theo; sau lần đó kiểm tra lại mục media ở bước 7.
 
 ### Bước 9. Dọn dẹp (chỉ làm khi bước 7 đã ổn)
 1. Xoá bản cũ trên bucket public, để những link đã lọt ra ngoài không mở được nữa:
@@ -225,11 +236,11 @@ Xoá dòng `INTEL_MEDIA_BASE_URL=...` trong `laam-app.env` rồi deploy lại LA
 
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |---|---|---|
-| Upload file báo lỗi 500/503, log có `AccessDenied` | Thiếu quyền IAM | Kiểm tra policy ở bước 2, đúng tên bucket |
+| Upload file báo lỗi 500/503, log có `AccessDenied` | Thiếu quyền IAM | Kiểm tra policy ở bước 2, đúng tên bucket và thư mục |
 | Log có `PermanentRedirect` hoặc lỗi region | Region trong env sai | `LAAM_S3_REGION` và `AWS_S3_REGION_NAME` phải là `us-east-2` |
 | Avatar, logo, file chat cũ không hiện | Chưa copy file | Chạy lại bước 3 hoặc bước 5 |
 | Video/ảnh bằng chứng không hiện | Chưa chạy bước 6, hoặc chưa copy `laam-demo` | Làm lại bước 3 (dòng intel-media) rồi bước 6 |
-| Video/ảnh báo "Media unavailable", log có `S3 AccessDenied — check IAM` | Thiếu quyền trên bucket LAAM | Kiểm tra policy LAAM ở bước 2 |
+| Video/ảnh báo "Media unavailable", log có `S3 AccessDenied — check IAM` | Thiếu quyền đọc `media/laam/intel-media/*` hoặc `s3:ListBucket` | Kiểm tra policy LAAM ở bước 2 |
 | Cần quay lại ngay | — | Đổi 4 biến bucket/region ở mục 2 về giá trị cũ rồi deploy lại (file cũ vẫn còn cho tới bước 9). **Lưu ý:** nếu đã chạy bước 6 thì video/ảnh bằng chứng sẽ không hiện khi quay lại bucket cũ. Nên quay lại trước bước 6, hoặc copy thêm `media/laam/intel-media/` vào bucket cũ |
 
 ## 5. Khi chuyển server DAAB và LAAM sang Mỹ
