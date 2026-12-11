@@ -16,8 +16,9 @@ Day `poslog/QA-001/2026-12-09.xml` (store QA-001, register REG-01, employee EMP-
 | VOID-QA-0001 | PostVoid of C, reason "Price dispute", same day | 40.00 |
 
 Expected in DAAB (pack retail >= 0.7.7): `retail.post_void_count` for QA-001 = value 40, sample_size 1; the evidence
-call returns one row with `amount` 40. `retail.net_sales` is 160 (A + B): the metric excludes returns and the
-post-voided sale C, it does not subtract the 25 return.
+call returns one row with `amount` 40. `retail.net_sales` is 135 (A + B - the 25 return; the post-voided sale C is out)
+with pack >= 0.7.8 (net sales v4: returns reduce net sales, owner decision 2026-12-11); it was 160 on 0.7.7, which did
+not subtract the return. `retail.avg_ticket` is 67.50 (135 over the 2 sales A and B).
 
 The pipeline's as-of day moves with the data and the clock (DAAB `as_of` was 2026-12-09 when this was written).
 RET-VOID-002 has `window_days: 1`, so the XML day must equal the as-of day: if it differs, rename the file and replace
