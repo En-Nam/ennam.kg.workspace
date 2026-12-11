@@ -198,3 +198,23 @@ mục "Second review round".
 
 ### Thứ tự phát hành (X1) — chung với thiết kế chỉnh ngưỡng
 1. Deploy Go (DAAB), worker Python, LAAM (hỗ trợ `params` + `neg()`, vẫn nạp 0.7.7). 2. Kiểm 0.7.7 vẫn chạy. 3. Tag v0.7.8, cài vào LAAM.
+
+## Bổ sung sau re-review 3 (2026-12-11) — ưu tiên hơn mọi phần trên
+
+Nguồn: mục "Re-review 3" trong `.superpowers/sdd/2026-12-11-specs-review-2.md` (N1–N5).
+
+- **N1 — block con của return.** Các block con đang nằm dưới `sale` (dòng bán/trả, refund, tender, adjustment, ...) được khai báo **cả dưới
+  `sale_return`**, vì bộ nạp bỏ con của dòng cha bị loại. Test đếm: sale 7, sale_line 7, tender 8, refund 1, void 1 (tender −106.50 của 1006 còn).
+- **N2 — chỉ return thuần vào `sale_return`.** Điều kiện: có dòng Return **và không có** dòng Sale. `transaction_type: "=return"` trong block đó.
+  Giao dịch đổi hàng (có cả Sale và Return) ở lại block `sale`, tổng giữ nguyên dấu của file; dòng Return của nó dùng `neg()` ở cấp dòng như mọi dòng trả.
+  Dòng §2 cũ "`transaction_type` từ `@TypeCode` rồi `TransactionLink/@ReasonCode`" **bị thay** bởi quy tắc này (N5). Kế hoạch phải kiểm
+  `pharmacy_demo` có giao dịch đổi hàng không; dialect nrf xuất đổi hàng nếu có, và test có một fixture đổi hàng nhỏ.
+- **N3 — thuốc kê đơn (regulated/Rx).**
+  - `retail.net_sales` v4 **giữ** việc không tính dòng sản phẩm regulated (quy tắc "không tính trùng" của pack mở rộng, spec §6.2).
+  - Thêm `retail.net_sales_total` = cùng công thức v4 trên **mọi dòng** (Rx gồm). Thuật ngữ Chat `net_sales` của pharmacy trỏ vào chỉ số này
+    (giữ quyết định 2026-11-15 "Rx included", nay là sau trả hàng); thuật ngữ retail vẫn trỏ `retail.net_sales` (trên dữ liệu không có regulated, hai số bằng nhau).
+    `TestSemanticsMatchMetrics` dùng cặp này.
+  - Test đồng nhất: `sc_net_sales_tlog − sr_value(refund) = retail.net_sales_total`, chạy trên dữ liệu có cả dòng regulated; trên mock 09/12
+    (không có regulated) thêm `= retail.net_sales = 400`.
+- **N4 — thuế.** `sc_tax` giữ nguyên nên Home/Chat hiện thuế $32.50 cho 09/12 (chỉ tính giao dịch bán). $26 và $426 của Huy đến từ **SQL đối soát**
+  (bán − trả − post-void); ghi rõ trên card để người xem không thắc mắc.

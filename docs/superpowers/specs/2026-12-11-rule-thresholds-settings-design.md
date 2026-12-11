@@ -148,3 +148,10 @@ Nguồn: `.superpowers/sdd/2026-12-11-specs-review-2.md` (S1-I1..I3, S1-M1..M10,
 1. Deploy DAAB (Go), worker Python và LAAM có hỗ trợ params nhưng **vẫn nạp được 0.7.7** (không có `params`).
 2. Kiểm 0.7.7 vẫn chạy (test: LAAM mới nạp 0.7.7 không đổi kết quả).
 3. Tag v0.7.8 → cài vào LAAM. (LAAM cũ gặp `params` sẽ lỗi mọi lượt chạy; DAAB cũ từ chối cả bản 0.7.8; bản đã phát hành không dùng lại được.)
+
+## Bổ sung sau re-review 3 (2026-12-11)
+
+- `min_sample` nhận **số hoặc tên param**: kiểu hợp (union) ở `ruleSchema` (`pack/schema.ts`) và `ruleOverrideValue` (`overrides.ts`); phép so ở
+  `engine/rules.ts` đọc giá trị đã resolve.
+- Kiểm thứ tự các mức severity theo **chiều của phép so**: luật dùng `<=`/`<` (giá trị càng thấp càng nặng) thì ngưỡng giảm dần theo mức;
+  luật dùng `>=`/`>` thì tăng dần. Chiều suy ra từ biểu thức của từng mức trong pack (không khai báo tay); không suy ra được thì không cho chỉnh mức đó.
