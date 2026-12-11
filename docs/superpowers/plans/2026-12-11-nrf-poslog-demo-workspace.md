@@ -1,4 +1,4 @@
-# NRF POSLog demo workspace Implementation Plan (v2)
+# NRF POSLog demo workspace Implementation Plan (v2.1)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -21,27 +21,28 @@
 - Pins: `<pack>@0.7.8` wherever `<pack>@0.7.7` appears (`retail@` for retail crosswalks, `pharmacy@` for `poslog-6.0-rx.yaml`); retail + pharmacy versions move together.
 - Expected 2026-12-09 records from Huy's file: sale 7, sale_line 7, tender 8, refund 1, void 1 (`void_kind = post_void`, `sale_id` = sale of 1001), register_event 0.
 - Expected metric values 00440 / 2026-12-09: `retail.net_sales` 400 (sample 5), `retail.avg_ticket` 80 (400 / 5), `retail.sc_net_sales_tlog` 500, `retail.sr_value{function=refund}` 100 (unfiltered day total is 200 because post_void adds 1001), `retail.sc_tax` 32.50. RET-VOID-002 finding with store threshold `min_count = 1`: value 106.50, sample 1.
-- Reconciliation SQL (Huy's checklist, not a metric; spec S2-M8) — saved verbatim by Task 7 as `reconcile_poslog_day.sql`, mirrored on parsed records by Task 3:
+- Reconciliation SQL (Huy's checklist, not a metric; spec S2-M8) — saved verbatim by Task 7 as `reconcile_poslog_day.sql`, mirrored on parsed records by Task 3. `sale`/`tender`/`void` exist only as the generated `pos.*` views over `landed_record`, which filter on a server-minted DB ticket: a direct DB connection returns EMPTY, not an error. So the SQL runs only through DAAB's landed query path (`kg_query_datasource` on the demo project's landed datasource, names `pos.`-qualified as that path expects), and an empty result is a failure, never "Cash absent". `business_date` is a system column on every view.
 
 ```sql
 -- :loc / :day — post-voided sales and their tenders are out; refund tenders keep their sign.
-WITH pv AS (SELECT sale_id FROM void WHERE void_kind = 'post_void' AND sale_id IS NOT NULL),
+WITH pv AS (SELECT sale_id FROM pos.void WHERE void_kind = 'post_void' AND sale_id IS NOT NULL),
 txn AS (
   SELECT s.sale_id,
          CASE WHEN s.transaction_type = 'return' THEN -1 ELSE 1 END AS sgn,
          s.net_amount, s.tax_amount, s.total_due
-  FROM sale s
+  FROM pos.sale s
   WHERE s.location_id = :loc AND s.business_date = :day AND s.status = 'completed'
     AND s.sale_id NOT IN (SELECT sale_id FROM pv))
 SELECT 'net' AS k, SUM(sgn * net_amount) AS v FROM txn UNION ALL
 SELECT 'tax', SUM(sgn * tax_amount) FROM txn UNION ALL
 SELECT 'total', SUM(sgn * total_due) FROM txn UNION ALL
-SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (sale_id) GROUP BY t.tender_type;
+SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM pos.tender t JOIN txn USING (sale_id) GROUP BY t.tender_type;
 ```
-  Expected: net 400.00, tax 26.00, total 426.00; tender Credit 56.50, Check 106.50, GiftCard 156.50, Debit 106.50, Cash 0.00 (the only cash tender belongs to post-voided 1001, so the Cash row is absent from the result; the test and the card treat "absent" as 0 and say so). If the crosswalk maps no `business_date`, replace that filter with the 00440-local date of `sold_at`.
+  Expected: net 400.00, tax 26.00, total 426.00; tender Credit 56.50, Check 106.50, GiftCard 156.50, Debit 106.50, Cash 0.00 (the only cash tender belongs to post-voided 1001, so the Cash row is absent from the result; the test and the card treat "absent" as 0 and say so).
 - Names (ruling): org "AIOS POSLog Demo Co"; DAAB project "AIOS POSLog Demo"; stores 00440–00444 relabelled from PH-001..PH-005 in order; users `owner.poslog@yopmail.com` (owner, all stores), `admin.poslog@yopmail.com` (admin, all stores), `member.poslog@yopmail.com` (store manager, 00440 only).
 - Test commands: Python `uv run pytest <path>` (DB-backed tests need `LANDED_TEST_URL`; export tests need `PHARMACY_DEMO_URL`; both fail, not skip, without env); Go `go test <pkgs> -run <Name>` (DB tests need `KG_TEST_DATABASE_URL`/`KG_TEST_DSN` on :5433); LAAM `npx vitest run --project unit|integration`. After any landed DB test (Python or Go) restore the `landed_ai` password from `LANDED_AI_URL`.
-- Each task gates only on its own tests (named in its steps). The controller runs full suites per repo at the end of each wave.
+- Each task gates only on its own tests, named by FILE (never a bare `-k` over the whole folder: `test_export_poslog.py` and `test_handler.py` fail without `PHARMACY_DEMO_URL`/`LANDED_TEST_URL`). The controller runs full suites per repo at the end of each wave.
+- Before wave A the controller records "Pharmacy T-log Demo Co" Home net sales for one day (the "before" value for Task 9 Step 4), while local services still run pack 0.7.7 metrics.
 
 ## Review Focus
 
@@ -56,7 +57,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 ## Execution order and parallelism
 
 - Wave A: Task 1 ∥ Task 4 ∥ Task 5 (Task 4 and 5 touch different files; Task 5 owns `test_export_poslog.py`). Task 2 starts after Task 1's Go files are committed (both compile package `ennam.kg.go/internal/intel`); Task 2 may run in parallel with Task 4/5.
-- Wave B: Task 3 (needs Task 1). Wave C: Task 6 (needs 2, 3). Then Task 7 → Task 8 → Task 9. Task 8 Steps 1–2 (scripts + tests) may run in any wave.
+- Wave B: Task 3 (needs Task 1; starts after Task 2's packs commit because both use the packs working tree and the :5433 DB). Wave C: Task 6 (needs 2, 3). Then Task 7 → Task 8 → Task 9. Task 8 Steps 1–2 (scripts + tests) may run in any wave.
 
 ---
 
@@ -75,7 +76,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 - [ ] **Step 2: Failing tests (Go + corpus):** add valid/invalid cases to both corpus JSONs; `TestCheckFormPathNeg`; composite-key and group_key `neg(` refusals.
 - [ ] **Step 3: Run** `uv run pytest tests/landed_ingest/test_neg_form.py tests/landed_ingest/test_path_parity.py` and `go test ./internal/intel/ ./internal/landedapi/ -run 'Neg|FormPath|MatchedPaths|Corpus'` → FAIL.
 - [ ] **Step 4: Implement.**
-- [ ] **Step 5: Gate:** `uv run pytest tests/landed_ingest -k "neg or parity or crosswalk"`, `go test ./internal/intel/ ./internal/landedapi/` (package roots only, no DB subpackages), `uv run ruff check`, `go vet ./internal/intel/ ./internal/landedapi/` → PASS.
+- [ ] **Step 5: Gate:** `uv run pytest tests/landed_ingest/test_neg_form.py tests/landed_ingest/test_path_parity.py tests/landed_ingest/test_crosswalk.py tests/landed_ingest/test_crosswalk_hardening.py`, `go test ./internal/intel/ ./internal/landedapi/` (package roots only, no DB subpackages), `uv run ruff check`, `go vet ./internal/intel/ ./internal/landedapi/` → PASS.
 - [ ] **Step 6: Commit** python `feat(landed): neg() field form for sign-flipped amounts`; go `feat(intel): accept neg() crosswalk forms`; packs `test(packs): neg() cases in the shared crosswalk corpus`.
 
 ### Task 2: Pack metrics v4 — net sales after returns, post-voids out
@@ -105,7 +106,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 **Interfaces:**
 - Consumes: Task 1 `neg()`.
 - Produces crosswalk id `nrf-poslog-6.0`:
-  - Parent blocks: `sale` (`where: not _has_return_only and _cancel != true`), `sale_return` (`where: _has_return and not _has_sale and _cancel != true`, `transaction_type: "=return"`, `net_amount`/`tax_amount`/`total_due` = `neg(...)`), `sale_cancelled` (`where: _cancel == true`, `status: "=cancelled"`, NO child blocks and NO void row — a cancelled transaction never had financial effect and the 0.7.7 cancel path is register-event only; ruling, cost if wrong: one block). Every child block (sale_line, refund, tender, adjustment, price_override, …) is declared under BOTH `sale` and `sale_return`.
+  - Parent blocks: `sale` (`where: not (_has_return and not _has_sale) and _training != true`), `sale_return` (`where: _has_return and not _has_sale and _training != true`, `transaction_type: "=return"`, `net_amount`/`tax_amount`/`total_due` = `neg(...)`). Cancel mirrors poslog-6.0 (`poslog-6.0.yaml:68-71,186,694-712`): a `@CancelFlag="true"` transaction stays a sale row with its children, `status` maps to `cancelled` (scratch `_cancel` + status mapping), and a `void_cancel` block writes a void row with `void_kind = 'transaction_cancel'` — so `sr_*`, `sc_savings`, `rx_sr_*` and `void_rate` read cancels as on other feeds. Every child block (sale_line, refund, tender, adjustment, price_override, …) is declared under BOTH `sale` and `sale_return`.
   - `neg()` fields: return lines `quantity`, `extended_amount`; `refund.amount = neg(sum(p:LineItem/p:Return/p:ExtendedAmount))`; `void_post_control.amount = neg(p:PostVoid/p:Amount)`; `sale_return` totals. `unit_price` NOT negated.
   - Status `Finished` → completed (enum_map + every text `where`, e.g. `price_override.where`); store key `RetailStoreID` in `group_key`, every `natural_key`/`ids`/ref/`location_id`.
   - Post-void: `void_post_control.each: p:ControlTransaction[p:PostVoid]`; `event_control.where` excludes PostVoid via scratch `_pv: exists(p:PostVoid)`.
@@ -115,7 +116,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
   - `_training: "^@TrainingModeFlag"` (also in `event_training`); training transactions become `register_event` through `event_training`, not sales.
   - `_not_stored` (in tender, sale, sale_return blocks as relevant): `p:Tender/p:CreditDebit/p:{PrimaryAccountNumber,ExpirationDate,CardBrand}`, `p:Tender/p:GiftCard/p:CardNumber`, `p:Tender/p:Check/p:{BankID,AccountNumber,CheckNumber}`, `p:Tender/p:Authorization/p:{AuthorizationCode,ReferenceNumber}`, `^p:OperatorID/@OperatorName`, plus every other form the fixture carries except the deliberate unlisted variant.
 
-- [ ] **Step 1: Failing unit tests** (pure parse, no DB): `test_record_counts` (fixture header counts incl. cancelled + training), `test_return_is_positive_canonical` (return sale totals > 0; return line qty 1, unit_price = the sale price, extended 100-style positive; refund.amount positive), `test_exchange_stays_sale_with_positive_return_line`, `test_links`, `test_tender_types_and_refund_tender_negative`, `test_cancel_block_has_no_children_and_training_is_register_event`, `test_no_listed_sensitive_value_anywhere` (no value of a listed form in any record or unmapped sample), `test_unlisted_variant_is_a_known_gap` (`@pytest.mark.xfail(strict=True, reason="backlog py-not-stored-subtree-prefix")` asserting the unlisted value is absent), `test_reconciliation_on_records` (the Global Constraints SQL rules applied to parsed records). Opt-in `test_huy_file_matches_expectations` reads `$NRF_POSLOG_SAMPLE` (skip when unset): counts + reconciliation per Global Constraints.
+- [ ] **Step 1: Failing unit tests** (pure parse, no DB): `test_record_counts` (fixture header counts incl. cancelled + training), `test_return_is_positive_canonical` (return sale totals > 0; return line qty 1, unit_price = the sale price, extended 100-style positive; refund.amount positive), `test_exchange_stays_sale_with_positive_return_line`, `test_links`, `test_tender_types_and_refund_tender_negative`, `test_cancel_is_cancelled_sale_with_children_and_transaction_cancel_void`, `test_training_is_register_event_not_sale`, `test_no_listed_sensitive_value_anywhere` (no value of a listed form in any record or unmapped sample), `test_unlisted_variant_is_a_known_gap` (`@pytest.mark.xfail(strict=True, reason="backlog py-not-stored-subtree-prefix")` asserting the unlisted value is absent), `test_reconciliation_on_records` (the Global Constraints SQL rules applied to parsed records). Opt-in `test_huy_file_matches_expectations` reads `$NRF_POSLOG_SAMPLE` (skip when unset): counts + reconciliation per Global Constraints.
 - [ ] **Step 2: Failing integration test** in `tests/landed_ingest/test_nrf_poslog_integration.py` using the `env` fixture of `test_conflict_policy.py` (`LANDED_TEST_URL`): `test_reupload_unchanged` (same content, byte-different → `unchanged`, totals unchanged).
 - [ ] **Step 3: Run** unit file → FAIL.
 - [ ] **Step 4: Write the crosswalk**; Go must accept it: `go test ./internal/intel/ -run Crosswalk`.
@@ -142,7 +143,7 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 - Test: `ennam.kg.python/tests/landed_ingest/test_export_poslog.py` (needs `PHARMACY_DEMO_URL`).
 
 **Interfaces:**
-- Flags: `--dialect {poslog,nrf}` (default `poslog`, output byte-identical to today), `--relabel-store PH-001=00440,PH-002=00441,PH-003=00442,PH-004=00443,PH-005=00444` (header, every original reference, `_day_key`), `--skip-date 2026-12-09` (repeatable). NRF output mirrors Huy's element names: `RetailStoreID`, `WorkstationID`, `SequenceNumber`, `BusinessDayDate`, `BeginDateTime`/`EndDateTime` with the America/New_York offset from `zoneinfo`, `OperatorID`, `RetailTransaction@TransactionStatus="Finished"`, return lines negative in ExtendedAmount/Quantity/Totals (unit prices positive), `Return/TransactionLink`, `ControlTransaction/PostVoid/TransactionLink` without `@TypeCode`, `Tender@TenderType` + `CreditDebit/@CardType`, refund tender with the source refund method, no `@RX`/`ItemAttributes`; exchanges if the source has them.
+- Flags: `--dialect {poslog,nrf}` (default `poslog`, output byte-identical to today), `--relabel-store PH-001=00440,PH-002=00441,PH-003=00442,PH-004=00443,PH-005=00444` (header, every original reference, `_day_key`), `--skip-date 2026-12-09` (repeatable). NRF output mirrors Huy's element names: `RetailStoreID`, `WorkstationID`, `SequenceNumber`, `BusinessDayDate`, `BeginDateTime`/`EndDateTime` with the America/New_York offset from `zoneinfo`, `OperatorID`, `RetailTransaction@TransactionStatus="Finished"`, return lines negative in ExtendedAmount/Quantity/Totals (unit prices positive), `Return/TransactionLink`, `ControlTransaction/PostVoid/TransactionLink` without `@TypeCode`, `Tender@TenderType` + `CreditDebit/@CardType`, refund tender with the source refund method, no `@RX`/`ItemAttributes`; exchanges if the source has them; a source cancel (the poslog dialect writes `TransactionStatus="Cancelled"`) is written as `Transaction@CancelFlag="true"`, the shape the nrf crosswalk reads (test `test_cancel_written_as_cancel_flag`).
 
 - [ ] **Step 0: Check source** (read-only, `PHARMACY_DEMO_URL`): rows for PH-001..PH-005 between 2026-09-15 and 2026-12-10; the refund payment-method column (name it); exchanges yes/no; count of sales after 19:00 local per store. Missing range → NEEDS_CONTEXT.
 - [ ] **Step 1: Capture baseline:** before editing, export PH-001 2026-10-01..07 with the current script to a scratch dir.
@@ -158,8 +159,8 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 - LAAM: `CHANGELOG.md` line "revenue numbers change with pack 0.7.8 (net sales after returns, post-voids out)".
 
 - [ ] **Step 1:** `grep -rn "0\.7\.7"` across the four repos (exclude CHANGELOG history and `LAAM/src/lib/intel/pack/fixtures/rules-0.7.7.json`) → list in the report; confirm LAAM reads the version from pack.yaml.
-- [ ] **Step 2:** bump; gate: `go test ./internal/...` (DSNs), `uv run pytest tests/landed_ingest -k "crosswalk or nrf or neg or parity"`, LAAM `PACKS_DIR=<packs> npx vitest run --project unit src/lib/intel` → PASS; `test_nrf_output_ingests_with_nrf_crosswalk` RUN and PASS.
-- [ ] **Step 3: Old-pack check** (`git -C ennam.kg.packs archive v0.7.7 | tar -x -C <scratch>`), pass criteria: (1) Go registry loads the scratch dir (`go test ./internal/intel/ -run 'Registry|Pack|Crosswalk'` with `PACKS_DIR=<scratch>`) — expected failures only the 0.7.8 version pins (`pack_070_test.go`, `crosswalk_test.go` pins), named in the report; (2) every 0.7.7 crosswalk validates with the new Go validator and loads with the Python loader (`uv run pytest tests/landed_ingest -k "crosswalk and not nrf"` with `PACKS_DIR=<scratch>`); (3) LAAM `PACKS_DIR=<scratch> npx vitest run --project unit src/lib/intel/pack` → only `params-equivalence` and the param guards in `packs-content` fail (they read 0.7.8 params) — named in advance in the report. Anything else red is BLOCKED.
+- [ ] **Step 2:** bump; gate: `go test ./internal/...` (DSNs), `uv run pytest tests/landed_ingest/test_neg_form.py tests/landed_ingest/test_path_parity.py tests/landed_ingest/test_crosswalk.py tests/landed_ingest/test_nrf_poslog.py`, LAAM `PACKS_DIR=<packs> npx vitest run --project unit src/lib/intel` → PASS; `test_nrf_output_ingests_with_nrf_crosswalk` RUN and PASS.
+- [ ] **Step 3: Old-pack check** (`git -C ennam.kg.packs archive v0.7.7 | tar -x -C <scratch>`), pass criteria: (1) `PACKS_DIR=<scratch> go test ./internal/intel/ -run 'Registry|Pack|Crosswalk|LoadPoslogTemplate'` — expected fails exactly `TestPack070Catalog`, `TestPack070Pharmacy`, `TestLoadPoslogTemplate` (0.7.8 pins); (2) every 0.7.7 crosswalk loads with the Python loader: `PACKS_DIR=<scratch> uv run pytest tests/landed_ingest/test_crosswalk.py tests/landed_ingest/test_path_parity.py`; (3) `PACKS_DIR=<scratch> npx vitest run --project unit src/lib/intel/pack` — expected fails exactly the `packs-content` tests "every param default is within bounds…" and "RET-VOID-002 exposes its two thresholds as params" plus the four `params-equivalence` tests that read params (params arrived after the v0.7.7 tag). Anything else red is BLOCKED.
 - [ ] **Step 4: Commit** packs `chore(packs): 0.7.8`; go `test(intel): pin 0.7.8`; LAAM `docs: changelog for pack 0.7.8 revenue change`.
 
 ### Task 7: DAAB local project, catalog, history, 09/12 file, reconciliation (operations)
@@ -168,11 +169,11 @@ SELECT 'tender:' || t.tender_type, SUM(t.amount) FROM tender t JOIN txn USING (s
 - Create: `ennam.kg.python/scripts/landed_demo/build_nrf_demo.py` (imports `landed_driver.Driver`, same sequence as `scripts/landed/load-demo-data.py`: enable packs → `upload_master` ×3 → feed (crosswalk `nrf-poslog-6.0`) → `upload_all` history → upload sanitized 09/12 → `autofill(<same entity list as load-demo-data>)` → `recalculate(2026-09-15, 2026-12-10)`; env `DAAB_URL`, `DAAB_API_KEY`, `PROJECT_ID`, never printed), `scripts/landed_demo/reconcile_poslog_day.sql` (verbatim from Global Constraints), `scripts/landed_demo/README-nrf-demo.md` (steps, expected numbers, store/employee map, how to rerun).
 - Master CSVs follow `scripts/landed/qa/post-void/master/{location,product,employee}.csv` (location has `timezone`).
 
-- [ ] **Step 0: Pre-flight (controller):** add `.superpowers/nrf-demo/` to `.git/info/exclude`, `git check-ignore` it; rebuild + restart from the branch: `docker compose up -d --build kg-server worker kg-bridge` (workspace), LAAM `docker build -t laam-app:latest . && docker compose up -d app`; confirm local DAAB and LAAM `PACKS_DIR` point at the packs repo root (0.7.8); `GET` the crosswalk list includes `nrf-poslog-6.0`; LAAM Settings shows RET-VOID-002 params; `LANDED_AI_URL` still logs in (restore if not). Record "Pharmacy T-log Demo Co" Home net sales for one day (before value).
+- [ ] **Step 0: Pre-flight (controller):** add `.superpowers/nrf-demo/` to `.git/info/exclude`, `git check-ignore` it; rebuild + restart from the branch: `docker compose up -d --build kg-server worker kg-bridge` (workspace), LAAM `docker build -t laam-app:latest . && docker compose up -d app`; confirm local DAAB and LAAM `PACKS_DIR` point at the packs repo root (0.7.8); `GET` the crosswalk list includes `nrf-poslog-6.0`; LAAM Settings shows RET-VOID-002 params; `LANDED_AI_URL` still logs in (restore if not). (The "before" value was recorded before wave A.)
 - [ ] **Step 1:** synthetic employee = the PH-001 employee with the most transactions 2026-09-15..2026-12-10 → `sanitize_poslog.toml` `"3830" = <id>`.
 - [ ] **Step 2:** catalogs: stores 00440–00444 (names from pharmacy_demo, tz `America/New_York`), products (incl. SKU `123456789`, non-regulated, with a category), employees (incl. the mapped one); same relabel table.
-- [ ] **Step 3:** the owner (or the controller with the local DAAB admin UI) creates project "AIOS POSLog Demo" — name the route if one exists, else UI; set the DAAB project intel timezone to `America/New_York` (name the setting/route); run `build_nrf_demo.py` (history with `--dialect nrf --relabel-store … --skip-date 2026-12-09`, then sanitized 09/12). Re-upload the 09/12 file once → `unchanged`.
-- [ ] **Step 4:** run `reconcile_poslog_day.sql` for 00440 / 2026-12-09 through the landed DSN env var used by existing landed scripts (RLS: set the project context the same way they do; do not print the DSN) → Global Constraints values; `kg_get_metrics` → `retail.net_sales` 400, `retail.avg_ticket` 80, `sc_net_sales_tlog` 500, `sr_value` with `function=refund` 100, `sc_tax` 32.50; a synthetic 00440 sale on 2026-12-08 after 19:00 ET counts on 12-08; 09/12 evidence shows names, not codes.
+- [ ] **Step 3:** the controller creates project "AIOS POSLog Demo" in the local DAAB dashboard (:3500) — project creation is UI-only for this run; `Driver.enable` enables retail + pharmacy; set the intel project setting `ProjectSettings.Timezone` (`ennam.kg.go/internal/intel/engine/availability.go:220`) to `America/New_York` through the project's intel settings (the location CSV `timezone` column does NOT cover bucketing when that setting is unset); run `build_nrf_demo.py` (history with `--dialect nrf --relabel-store … --skip-date 2026-12-09`, then sanitized 09/12). Re-upload the 09/12 file once → `unchanged`.
+- [ ] **Step 4:** run `reconcile_poslog_day.sql` for 00440 / 2026-12-09 through `kg_query_datasource` on the demo project's landed datasource (empty result = FAIL) → Global Constraints values; `kg_get_metrics` → `retail.net_sales` 400, `retail.avg_ticket` 80, `sc_net_sales_tlog` 500, `sr_value` with `function=refund` 100, `sc_tax` 32.50; a synthetic 00440 sale on 2026-12-08 after 19:00 ET counts on 12-08; 09/12 evidence shows names, not codes.
 - [ ] **Step 5:** crosswalk fix after upload → replay (`POST …/batches/{id}/replay`, `allow_supersede`). Restore `landed_ai` if needed. Commit scripts + README: `feat(landed-demo): NRF demo driver, reconciliation SQL`.
 
 ### Task 8: Ennam Admin org + LAAM config copy
