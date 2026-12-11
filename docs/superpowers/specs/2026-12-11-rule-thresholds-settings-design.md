@@ -92,3 +92,59 @@ RET-VOID-002 báo ở Store 00440 ngày 2026-12-09 (1 lần huỷ, $106.50) tron
 - Đổi biểu thức của 19 luật: phải chứng minh kết quả mặc định giống hệt (test trên dữ liệu demo hiện có).
 - Pack 0.7.8 đi cùng crosswalk NRF và `net_sales` mới: một lần bump, đủ pin.
 - Hạ ngưỡng quá thấp gây nhiều cảnh báo: giới hạn min trong pack + nhãn "Đã chỉnh" để dễ nhận ra.
+
+## Bổ sung sau review 2 (2026-12-11) — ưu tiên hơn các phần trên nếu mâu thuẫn
+
+Nguồn: `.superpowers/sdd/2026-12-11-specs-review-2.md` (S1-I1..I3, S1-M1..M10, X1–X2). Quyết định owner (sau khi nghiên cứu best practice):
+`mem:decisions/nrf-poslog-demo-and-rule-thresholds` mục "Second review round".
+
+### Thứ tự ưu tiên (S1-I1) — mức cụ thể hơn thắng, tra từng tham số
+- Thứ tự: **cửa hàng → toàn dự án → pack**. Mỗi tham số tra riêng: cửa hàng không đặt thì lấy của dự án, rồi pack. Đảo ngược thứ tự
+  "customer → location → category" của plan 2026-10-02 (chưa có dòng override nào ở đâu, đổi an toàn). Danh sách mức khai báo **một chỗ**
+  (sau này: cửa hàng+ngành hàng → cửa hàng → ngành hàng → dự án → pack). Cập nhật comment đầu `overrides.ts` và test precedence cũ.
+- Trường không phải params (`condition`, `cooldown_days`, `disabled_reason`, ...) theo cùng thứ tự, từng trường.
+- Nếu ở một mức có `condition` tự viết (không qua params) thì condition đó thắng params ở mức đó; UI hiện luật là "biểu thức riêng (chỉ đọc)".
+- GET trả nguồn của **từng giá trị**; UI hiện "2 · từ toàn dự án".
+- Test: giá trị cửa hàng thắng khi có giá trị dự án; tham số thiếu ở cửa hàng lùi về dự án rồi pack.
+
+### Params dùng chung (S1-I2, S1-M9, S1-M10)
+- Params dùng được ở `condition`, các mức `severity`, `impact`, `driver.expr` và `min_sample` (min_sample nhận số hoặc tên param). Không dùng
+  trong `count_days` (biến ngày riêng; hiện không luật nào dùng) — ghi rõ.
+- Mức severity có hằng số **trùng** hằng số ngưỡng báo dùng **cùng tên param** (5 luật: RET-SALES-001, RET-MARGIN-001, RET-VENDOR-001,
+  RET-INV-003, PH-MARGIN-001); các mức khác là param riêng. Kiểm thứ tự các mức khi lưu. Guard trong `packs-content.test.ts`: sau khi
+  chuyển, không mức nào còn lặp lại literal của ngưỡng báo.
+- Luật "cứ xảy ra là báo" (RET-REF-004, RET-X-REPRINT-001: `value >= 1`) có param `min_count` mặc định 1. `min_sample` mang nghĩa ngưỡng
+  (vd RET-VOID-001: 50 giao dịch tối thiểu) được khai báo param khi pack muốn mở.
+- Param giữ **đơn vị** của hằng số nó thay (vd `2.5 * compare_value` → `peer_multiple * compare_value`, mặc định 2.5; không đổi thành %).
+
+### Chứng minh mặc định không đổi (S1-M2, X2)
+- So sánh **ở mức biểu thức**, không chạy trên dữ liệu demo (cùng đợt 0.7.8 đổi `net_sales`, làm RET-SALES-001 đổi vì lý do khác):
+  với mỗi luật, biểu thức cũ (chuỗi literal) và biểu thức mới với params mặc định cho cùng kết quả trên lưới giá trị gồm mọi biên (bằng, ±1e-9),
+  cho `condition`, từng mức severity, `impact`, `driver.expr`. Cập nhật các pin chuỗi điều kiện trong `packs-content.test.ts`
+  (bảng `PROVISIONAL`, test "thresholds are copied from the request") thành biểu thức + params mặc định (S1-M5).
+- Không bump `version` của luật khi chỉ đổi chữ mà kết quả không đổi (S1-M8).
+
+### Tên param (S1-M3)
+- Từ chối: biến hệ thống (`value`, `sample_size`, `numerator`, `denominator`, `compare_value`, `days_hit` — kể cả với `compare: none`),
+  từ khoá `and or not true false`, tên hàm `abs min max`.
+
+### Bộ máy (S1-M4, S1-M6, S1-M7)
+- Thêm tên params vào tập biến hợp lệ ở **cả** `loader.ts` (kiểm khi nạp pack) và `resolveRule`. Override có `params` → `setsThreshold` → finding `confirmed`.
+- PUT **gộp** vào `value` của dòng sẵn có, giữ các khoá nó không quản (`condition`, `cooldown_days`, `disabled_reason`).
+- Param đã lưu nhưng không còn hợp lệ sau khi pack đổi (đổi tên, ngoài min/max mới): **lùi về mặc định của pack** cho riêng param đó, ghi
+  run note, UI cảnh báo — không bỏ qua cả luật.
+- Override đổi tên luật (`overrides:` của pack con) làm dòng cũ thành `unknownOverrideTargets`: ghi chú trong pack guide.
+- `severityReason` thay tên param bằng số thực dùng.
+
+### Hồ sơ giữ ngưỡng đã dùng (S1-I3)
+- Thêm `thresholdParams jsonb` vào **cả** `finding` và `incident_case` (cùng migration). `createCase` chép từ finding cạnh `ruleVersion`.
+  PDF/xuất đọc từ hồ sơ, trang cảnh báo đọc từ finding. Gồm params hiệu lực + nguồn từng giá trị.
+
+### Danh sách cửa hàng (S1-M1)
+- `location` hợp lệ = mã cửa hàng từ `sourceStoreCodes` (`lib/intel/admin/source-stores.ts`, như ô chọn cửa hàng sẵn có). Khi nguồn quá
+  thời gian: chỉ nhận cửa hàng đã thấy trong findings và scopes.
+
+### Thứ tự phát hành (X1)
+1. Deploy DAAB (Go), worker Python và LAAM có hỗ trợ params nhưng **vẫn nạp được 0.7.7** (không có `params`).
+2. Kiểm 0.7.7 vẫn chạy (test: LAAM mới nạp 0.7.7 không đổi kết quả).
+3. Tag v0.7.8 → cài vào LAAM. (LAAM cũ gặp `params` sẽ lỗi mọi lượt chạy; DAAB cũ từ chối cả bản 0.7.8; bản đã phát hành không dùng lại được.)
