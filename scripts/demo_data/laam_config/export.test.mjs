@@ -25,7 +25,7 @@ function prodSeed() {
       { id: "s2", workflowId: "gone", cron: "0 7 * * *", timezone: "UTC", catchupPolicy: "skip", enabled: true },
     ],
     presets: [
-      { id: "pr-1", name: "Owner kit", description: "d", priority: 0, status: "published", items: [{ itemType: "agent", itemId: "ag-1", connectorRef: null, core: true, locked: false }, { itemType: "connector", itemId: null, connectorRef: "daab-prod", core: true, locked: false }], assignments: [{ userId: "u-1", status: "active" }, { userId: "u-2", status: "paused" }] },
+      { id: "pr-1", name: "Owner kit", description: "d", priority: 0, status: "published", items: [{ itemType: "agent", itemId: "ag-1", connectorRef: null, core: true, locked: false }, { itemType: "connector", itemId: null, connectorRef: "daab", core: true, locked: false }], assignments: [{ userId: "u-1", status: "active" }, { userId: "u-2", status: "paused" }] },
       { id: "pr-2", name: "Old draft", description: null, priority: 0, status: "draft", items: [], assignments: [] },
     ],
     recipients: [{ format: "email", value: "ops@acme.com" }],
@@ -47,7 +47,7 @@ test("export is GET-only and captures every copy-set route", async () => {
   assert.equal(out.org.workflows[0].graph.nodes.length, graph.nodes.length);
   assert.deepEqual(out.presets.map((p) => p.id), ["pr-1"], "draft presets are not copied");
   assert.deepEqual(out.presets[0].assignedUserIds, ["u-1"], "paused assignments are not copied");
-  assert.deepEqual(out.presets[0].items[1], { itemType: "connector", connectorRef: "daab-prod", core: true, locked: false });
+  assert.deepEqual(out.presets[0].items[1], { itemType: "connector", connectorRef: "daab", core: true, locked: false });
   assert.deepEqual(out.personal.schedules.map((x) => x.workflowId), ["pwf-1"], "schedules of unexported workflows are skipped");
   assert.deepEqual(out.project, { schedule: { hour: 6, minute: 0, enabled: true }, disabledFindingActions: ["RET-X:snooze"] });
   assert.ok(out.notes.some((n) => /agent->skill links/.test(n)));

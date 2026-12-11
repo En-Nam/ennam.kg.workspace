@@ -3,7 +3,7 @@ async (args) => {
   // Use import.bundle.js (this file + remap.mjs inlined by build.mjs); this source alone has no `remap`.
   // args: { exported, idMap: { connector, user, demoEmails }, projectId }
   //   exported   the JSON export.js returned (secret scan + email scrub happen in remap, before any write)
-  //   idMap      prod connector slug -> demo slug, prod user id -> demo user id, demoEmails (agent/skill/workflow/preset
+  //   idMap      prod MCP server slug -> demo slug (graph mcp nodes only; catalog ids need no entry), prod user id -> demo user id, demoEmails (agent/skill/workflow/preset
   //              maps are filled in here as entities are created or found by name)
   //   projectId  the demo business project (created by hand first); schedule + finding-action switches go there
   // Upsert rule: match by name within the owner's own scope; create when missing, update only when content differs,
@@ -40,7 +40,8 @@ async (args) => {
 // idMap = { agent, skill, workflow, preset, connector, user: { <source id>: <demo id> }, demoEmails: [..] }
 //   - agent/skill/workflow/preset map to the ids created in the demo org. Import creates entities in dependency
 //     order and calls remap once per phase with `sections`, so only the kinds a phase needs must be known yet.
-//   - connector maps prod connector slugs to the demo org's slugs (intel / laam_cases are built in and pass through).
+//   - connector maps prod MCP server slugs (graph `mcp` nodes) to the demo org's slugs (intel / laam_cases pass through).
+//     Preset connector items and graph `connector` nodes use catalog ids (CATALOG_CONNECTORS), never mapped.
 //   - user maps source user ids (preset assignees) to the demo users.
 //   - demoEmails are the only emails allowed to survive; every other email is replaced by demoEmails[0].
 
@@ -48,6 +49,10 @@ const SECRET_RE = /(api[_-]?key|token|secret|password|authorization|bearer)/i;
 const CRED_URL_RE = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@/i; // scheme://user[:pass]@host
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const BUILTIN_CONNECTORS = new Set(["intel", "laam_cases"]);
+// Connector ids a preset may bundle (and the catalog ids a graph `connector` node names): the non-hidden registry
+// ids plus "daab". Mirrors ALLOWED_CONNECTORS in LAAM/src/lib/presets/service.ts (~:66) built from
+// LAAM/src/lib/connectors/registry.ts (laam_cases is hidden, so it is NOT allowed). Same on prod and local.
+const CATALOG_CONNECTORS = new Set(["demo", "github", "trello", "jira", "google-drive", "google-calendar", "gmail", "slack", "whatsapp", "zalo", "apilayer", "public_apis", "daab"]);
 const ALL_SECTIONS = ["skills", "agents", "workflows", "presets", "personal.skills", "personal.agents", "personal.workflows", "personal.schedules", "recipients", "project"];
 
 /** Paths (never values) of every key or string value that looks like a secret. */
@@ -82,6 +87,19 @@ function mapConnector(idMap, slug) {
   return mapId(idMap, "connector", slug);
 }
 
+function presetConnector(ref) {
+  if (!CATALOG_CONNECTORS.has(ref)) throw new Error(`remap: preset connector "${ref}" is not allowed (400 connector_not_allowed): allowed ${[...CATALOG_CONNECTORS].join(", ")}`);
+  return ref;
+}
+
+function dupNames(list, label) {
+  const seen = new Set();
+  for (const x of list || []) {
+    if (seen.has(x.name)) throw new Error(`remap: duplicate ${label} name in export: "${x.name}" (upsert-by-name needs unique names; rename one in prod or drop it from the export)`);
+    seen.add(x.name);
+  }
+}
+
 function scrubEmails(value, allowed, replacement) {
   const walk = (v) => {
     if (typeof v === "string") return v.replace(EMAIL_RE, (m) => (allowed.has(m.toLowerCase()) ? m : replacement));
@@ -98,7 +116,7 @@ function remapGraph(graph, idMap) {
     nodes: g.nodes.map((n) => {
       if (n.kind === "agent" && n.customAgentId) return { ...n, customAgentId: mapId(idMap, "agent", n.customAgentId) };
       if (n.kind === "mcp") return { ...n, server: mapConnector(idMap, n.server) };
-      if (n.kind === "connector") return { ...n, connectorId: mapConnector(idMap, n.connectorId) };
+      if (n.kind === "connector") return { ...n, connectorId: CATALOG_CONNECTORS.has(n.connectorId) ? n.connectorId : mapConnector(idMap, n.connectorId) };
       if (n.kind === "foreach") return { ...n, body: walkNodes(n.body) };
       return n;
     }),
@@ -120,6 +138,14 @@ function remap(exported, idMap, opts) {
   // Source recipients are dropped (replaced below), so they are not scrubbed; everything else is.
   const { recipients: _drop, ...rest } = exported;
   const x = scrubEmails(rest, allowed, demoEmails[0]);
+
+  dupNames(exported.org && exported.org.agents, "org agent");
+  dupNames(exported.org && exported.org.skills, "org skill");
+  dupNames(exported.org && exported.org.workflows, "org workflow");
+  dupNames(exported.presets, "preset");
+  dupNames(exported.personal && exported.personal.agents, "personal agent");
+  dupNames(exported.personal && exported.personal.skills, "personal skill");
+  dupNames(exported.personal && exported.personal.workflows, "personal workflow");
 
   const out = {};
   const org = x.org || { skills: [], agents: [], workflows: [] };
@@ -145,7 +171,7 @@ function remap(exported, idMap, opts) {
       srcId: p.id, localId: knownId(idMap, "preset", p.id), name: p.name, description: p.description ?? null, priority: p.priority ?? 0, status: p.status,
       items: p.items.map((i) =>
         i.itemType === "connector"
-          ? { itemType: "connector", connectorRef: mapConnector(idMap, i.connectorRef), core: !!i.core, locked: !!i.locked }
+          ? { itemType: "connector", connectorRef: presetConnector(i.connectorRef), core: !!i.core, locked: !!i.locked }
           : { itemType: i.itemType, itemId: mapId(idMap, i.itemType, i.itemId), core: !!i.core, locked: !!i.locked }),
       userIds: (p.assignedUserIds || []).map((u) => mapId(idMap, "user", u)),
     }));
@@ -207,8 +233,44 @@ function remap(exported, idMap, opts) {
   };
   const get = async (path) => (await api("GET", path)).body;
 
-  // ── org skills ──
+  // Read every list the upserts match against, and refuse ambiguity BEFORE the first write: names are not unique in
+  // LAAM, so two local rows with the wanted name would make "upsert by name" pick one arbitrarily.
   const orgItems = (await get("/api/org-items")).items;
+  const existingPresets = (await get("/api/presets")).presets.filter((p) => p.status !== "archived");
+  const myskills = (await get("/api/skills")).skills.filter((s) => s.source === "personal");
+  const myagents = (await get("/api/custom-agents")).agents.filter((a) => a.source === "personal");
+  const listed = [];
+  for (let offset = 0; ; offset += 200) {
+    const page = await get(`/api/workflows?limit=200&offset=${offset}`);
+    listed.push(...page.items);
+    if (listed.length >= page.total || page.items.length === 0) break;
+  }
+  const mywf = listed.filter((w) => w.source === "personal");
+  const ambiguous = (label, rows, wanted) => {
+    for (const w of wanted) if (rows.filter((r) => r.name === w.name).length > 1) throw new Error(`import: more than one existing ${label} named "${w.name}" in the demo org; remove or rename the extras first`);
+  };
+  ambiguous("org skill", orgItems.filter((i) => i.kind === "skill"), o.skills);
+  ambiguous("org agent", orgItems.filter((i) => i.kind === "agent"), o.agents);
+  ambiguous("org workflow", orgItems.filter((i) => i.kind === "workflow"), o.workflows);
+  ambiguous("preset", existingPresets, exported.presets || []);
+  ambiguous("personal skill", myskills, pe.skills);
+  ambiguous("personal agent", myagents, pe.agents);
+  ambiguous("personal workflow", mywf, pe.workflows);
+
+  // Rule ids (finding-action config, disabled quick-actions) must exist in the local project's installed pack, or
+  // PUT .../finding-action answers 400 unknown_rule only after earlier writes. Thresholds are not exported: see report.
+  if (args.projectId) {
+    const installed = (await get(`/api/intel/admin/projects/${args.projectId}/finding-actions`)).rules.map((r) => r.ruleId);
+    const known = new Set(installed);
+    const wanted = [
+      ...o.workflows.flatMap((w) => (w.findingAction ? w.findingAction.ruleIds : [])),
+      ...((exported.project && exported.project.disabledFindingActions) || []).map((e) => installed.find((r) => e.startsWith(`${r}:`)) || e.slice(0, e.lastIndexOf(":"))),
+    ];
+    const missing = [...new Set(wanted.filter((r) => !known.has(r)))];
+    if (missing.length) throw new Error(`import: rule id(s) not installed in the local project: ${missing.join(", ")} (pack mismatch with prod?)`);
+  }
+
+  // ── org skills ──
   const orgNamed = (kind, name) => orgItems.find((i) => i.kind === kind && i.name === name);
   for (const s of remap(exported, idMap, { sections: ["skills"] }).skills) {
     const ex = orgNamed("skill", s.name);
@@ -239,7 +301,7 @@ function remap(exported, idMap, opts) {
       }
     }
     idMap.agent[a.srcId] = id;
-    if (!same(existingSkills, a.skillIds)) {
+    if (!same([...existingSkills].sort(), [...a.skillIds].sort())) {
       await api("PUT", `/api/org-items/agent/${id}/skills`, { skillIds: a.skillIds });
       if (ex && !changed) bump(updated, "agents");
     } else if (ex && !changed) bump(unchanged, "agents");
@@ -272,7 +334,6 @@ function remap(exported, idMap, opts) {
   }
 
   // ── presets: create/find by name, set items, publish, assign ──
-  const existingPresets = (await get("/api/presets")).presets.filter((p) => p.status !== "archived");
   const itemKey = (i) => `${i.itemType}:${i.itemId ?? i.connectorRef}:${!!i.core}:${!!i.locked}`;
   for (const p of remap(exported, idMap, { sections: ["presets"] }).presets) {
     const ex = existingPresets.find((x) => x.name === p.name);
@@ -313,27 +374,18 @@ function remap(exported, idMap, opts) {
 
   // ── owner's personal skills / agents / workflows / schedules ──
   const mine = remap(exported, idMap, { sections: ["personal.skills"] }).personal;
-  const myskills = (await get("/api/skills")).skills.filter((s) => s.source === "personal");
   for (const s of mine.skills) {
     const ex = myskills.find((x) => x.name === s.name);
     if (!ex) { idMap.skill[s.srcId] = (await api("POST", "/api/skills", { name: s.name, instructions: s.instructions, ...(s.description ? { description: s.description } : {}) })).body.skill.id; bump(created, "personalSkills"); continue; }
     idMap.skill[s.srcId] = ex.id;
     if (ex.instructions !== s.instructions || descOf(ex.description) !== s.description) { await api("PATCH", `/api/skills/${ex.id}`, { instructions: s.instructions, ...(s.description ? { description: s.description } : {}) }); bump(updated, "personalSkills"); } else bump(unchanged, "personalSkills");
   }
-  const myagents = (await get("/api/custom-agents")).agents.filter((a) => a.source === "personal");
   for (const a of remap(exported, idMap, { sections: ["personal.agents"] }).personal.agents) {
     const ex = myagents.find((x) => x.name === a.name);
     if (!ex) { idMap.agent[a.srcId] = (await api("POST", "/api/custom-agents", { name: a.name, system: a.system, ...(a.description ? { description: a.description } : {}) })).body.agent.id; bump(created, "personalAgents"); continue; }
     idMap.agent[a.srcId] = ex.id;
     if (ex.system !== a.system || descOf(ex.description) !== a.description) { await api("PATCH", `/api/custom-agents/${ex.id}`, { system: a.system, ...(a.description ? { description: a.description } : {}) }); bump(updated, "personalAgents"); } else bump(unchanged, "personalAgents");
   }
-  const listed = [];
-  for (let offset = 0; ; offset += 200) {
-    const page = await get(`/api/workflows?limit=200&offset=${offset}`);
-    listed.push(...page.items);
-    if (listed.length >= page.total || page.items.length === 0) break;
-  }
-  const mywf = listed.filter((w) => w.source === "personal");
   for (const w of remap(exported, idMap, { sections: ["personal.workflows"] }).personal.workflows) {
     const ex = mywf.find((x) => x.name === w.name);
     if (!ex) { idMap.workflow[w.srcId] = (await api("POST", "/api/workflows", { name: w.name, graph: w.graph })).body.id; bump(created, "personalWorkflows"); continue; }

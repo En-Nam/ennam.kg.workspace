@@ -9,7 +9,7 @@ const bundle = buildBundle();
 const demoEmails = ["owner.poslog@yopmail.com", "admin.poslog@yopmail.com", "member.poslog@yopmail.com"];
 const idMap = () => ({ connector: { "daab-prod": "daab-local" }, user: { "u-1": "U-OWNER" }, demoEmails });
 const demoSeed = () => ({
-  projects: [{ id: "p-demo", schedule: null, disabled: [], rules: [{ ruleId: "RET-X", actions: [{ key: "snooze" }, { key: "assign" }] }] }],
+  projects: [{ id: "p-demo", schedule: null, disabled: [], rules: [{ ruleId: "RET-VOID-002", actions: [{ key: "assign" }] }, { ruleId: "RET-X", actions: [{ key: "snooze" }, { key: "assign" }] }] }],
 });
 const writes = (fake) => fake.calls.filter((c) => c.method !== "GET");
 const run = (fake, extra = {}) => {
@@ -31,7 +31,7 @@ test("import creates everything in dependency order and links by the new ids", a
   assert.equal(wf.findingAction.ruleIds[0], "RET-VOID-002");
   assert.equal(presets.length, 1);
   assert.equal(presets[0].status, "published");
-  assert.deepEqual(presets[0].items.map((i) => i.itemId ?? i.connectorRef), [agent.id, skill.id, wf.id, "daab-local"]);
+  assert.deepEqual(presets[0].items.map((i) => i.itemId ?? i.connectorRef), [agent.id, skill.id, wf.id, "daab"]);
   assert.deepEqual(presets[0].assignments, [{ userId: "U-OWNER", status: "active" }]);
   assert.deepEqual(fake.state.recipients, demoEmails.map((value) => ({ format: "email", value })));
   assert.equal(personal.skills.length, 1);
@@ -112,4 +112,40 @@ test("import.bundle.js on disk is the current build of import.js + remap.mjs", (
   assert.equal(onDisk, bundle, "run: node scripts/demo_data/laam_config/build.mjs");
   assert.ok(onDisk.trimStart().startsWith("async ("), "a single function expression");
   assert.ok(!/^\s*(import|export)\s/m.test(onDisk), "no module syntax in a page script");
+});
+
+test("duplicate names fail before the first write: in the export and among existing local rows", async () => {
+  const x = sampleExport();
+  x.org.workflows.push({ ...x.org.workflows[0], id: "wf-2" });
+  let fake = fakeLaam(demoSeed());
+  globalThis.fetch = fake.fetch;
+  await assert.rejects(asFunction(bundle)({ exported: x, idMap: idMap(), projectId: "p-demo" }), /duplicate org workflow name/);
+  assert.deepEqual(writes(fake), []);
+  // two local rows already carry the name the export wants to upsert: refuse to pick one
+  for (const [seed, re] of [
+    [{ orgItems: [{ id: "a1", kind: "agent", name: "Analyst", system: "x", skillIds: [] }, { id: "a2", kind: "agent", name: "Analyst", system: "y", skillIds: [] }] }, /more than one existing org agent named "Analyst"/],
+    [{ presets: [{ id: "p1", name: "Owner kit", status: "draft", items: [], assignments: [] }, { id: "p2", name: "Owner kit", status: "draft", items: [], assignments: [] }] }, /more than one existing preset/],
+    [{ personal: { agents: [], workflows: [], skills: [{ id: "s1", name: "Mine", instructions: "a" }, { id: "s2", name: "Mine", instructions: "b" }] } }, /more than one existing personal skill/],
+  ]) {
+    fake = fakeLaam({ ...demoSeed(), ...seed });
+    globalThis.fetch = fake.fetch;
+    await assert.rejects(asFunction(bundle)({ exported: sampleExport(), idMap: idMap(), projectId: "p-demo" }), re);
+    assert.deepEqual(writes(fake), [], "nothing written before the refusal");
+  }
+});
+
+test("a preset connector the real route would reject fails before the first write", async () => {
+  const x = sampleExport();
+  x.presets[0].items[3].connectorRef = "laam_cases";
+  const fake = fakeLaam(demoSeed());
+  globalThis.fetch = fake.fetch;
+  await assert.rejects(asFunction(bundle)({ exported: x, idMap: idMap(), projectId: "p-demo" }), /not allowed/);
+  assert.deepEqual(writes(fake), []);
+});
+
+test("rule ids the local project does not have fail before the first write", async () => {
+  const fake = fakeLaam({ ...demoSeed(), projects: [{ id: "p-demo", schedule: null, disabled: [], rules: [{ ruleId: "RET-X", actions: [{ key: "snooze" }] }] }] });
+  globalThis.fetch = fake.fetch;
+  await assert.rejects(asFunction(bundle)({ exported: sampleExport(), idMap: idMap(), projectId: "p-demo" }), /not installed.*RET-VOID-002/);
+  assert.deepEqual(writes(fake), []);
 });

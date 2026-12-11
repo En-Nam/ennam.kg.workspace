@@ -16,7 +16,7 @@ test("rewrites every id kind", () => {
   assert.equal(g.nodes[2].connectorId, "intel", "built-in intel connector is not a registry slug and passes through");
   assert.equal(g.nodes[3].body.nodes[0].customAgentId, "AG-L", "foreach bodies are rewritten too");
   // preset items: agent / skill / workflow ids and the connector slug
-  assert.deepEqual(p.presets[0].items.map((i) => i.itemId ?? i.connectorRef), ["AG-L", "SK-L", "WF-L", "daab-local"]);
+  assert.deepEqual(p.presets[0].items.map((i) => i.itemId ?? i.connectorRef), ["AG-L", "SK-L", "WF-L", "daab"]);
   assert.deepEqual(p.presets[0].userIds, ["U-L"]);
   // preset kind: the entity's own known local id (used for update-in-place on a re-run)
   assert.equal(p.presets[0].localId, "PR-L");
@@ -115,4 +115,31 @@ test("idempotent", () => {
   assert.deepEqual(x, sampleExport(), "input untouched");
   // remapping the payload's own output shape again changes nothing about the demo emails
   assert.ok(!JSON.stringify(a).includes("acme.com"));
+});
+
+test("preset connectors are catalog ids: kept as is, anything else refused", () => {
+  const p = remap(sampleExport(), sampleIdMap());
+  assert.equal(p.presets[0].items[3].connectorRef, "daab", "not routed through the slug map");
+  const x = sampleExport();
+  x.presets[0].items[3].connectorRef = "laam_cases"; // hidden connector: the real route answers 400 connector_not_allowed
+  assert.throws(() => remap(x, sampleIdMap()), /not allowed/);
+  x.presets[0].items[3].connectorRef = "daab-prod"; // a prod MCP slug is not a catalog id
+  assert.throws(() => remap(x, sampleIdMap()), /not allowed/);
+  const y = sampleExport();
+  y.org.workflows[0].graph.nodes[2] = { id: "c", kind: "connector", connectorId: "gmail", action: "send", args: {} };
+  assert.equal(remap(y, sampleIdMap()).workflows[0].graph.nodes[2].connectorId, "gmail", "catalog ids need no idMap entry");
+});
+
+test("duplicate names within a kind in the export are refused", () => {
+  for (const mutate of [
+    (x) => x.org.agents.push({ ...x.org.agents[0], id: "ag-2" }),
+    (x) => x.org.skills.push({ ...x.org.skills[0], id: "sk-2" }),
+    (x) => x.org.workflows.push({ ...x.org.workflows[0], id: "wf-2" }),
+    (x) => x.presets.push({ ...x.presets[0], id: "pr-2" }),
+    (x) => x.personal.workflows.push({ ...x.personal.workflows[0], id: "pwf-2" }),
+  ]) {
+    const x = sampleExport();
+    mutate(x);
+    assert.throws(() => remap(x, sampleIdMap()), /duplicate .* name/);
+  }
 });

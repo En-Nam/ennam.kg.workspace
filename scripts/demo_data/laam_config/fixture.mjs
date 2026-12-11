@@ -46,7 +46,7 @@ export const sampleExport = () => ({
         { itemType: "agent", itemId: "ag-1", core: true, locked: false },
         { itemType: "skill", itemId: "sk-1", core: false, locked: false },
         { itemType: "workflow", itemId: "wf-1", core: false, locked: true },
-        { itemType: "connector", connectorRef: "daab-prod", core: true, locked: false },
+        { itemType: "connector", connectorRef: "daab", core: true, locked: false },
       ],
       assignedUserIds: ["u-1"],
     },

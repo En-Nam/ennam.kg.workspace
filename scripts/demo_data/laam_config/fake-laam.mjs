@@ -1,5 +1,7 @@
 // In-memory stand-in for the LAAM routes export.js / import.js call. Shapes mirror the real route handlers
 // (LAAM/src/app/api/...); a request to a route that does not exist there is a 404, like the real app.
+// LAAM/src/lib/presets/service.ts ALLOWED_CONNECTORS: non-hidden registry ids + "daab".
+const ALLOWED = new Set(["demo", "github", "trello", "jira", "google-drive", "google-calendar", "gmail", "slack", "whatsapp", "zalo", "apilayer", "public_apis", "daab"]);
 let seq = 0;
 const nid = (p) => `${p}-${++seq}`;
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
@@ -57,7 +59,11 @@ export function fakeLaam(seed = {}) {
     if ((m = path.match(/^\/api\/workflows\/([^/]+)\/finding-action$/))) {
       const w = orgWf(m[1]); if (!w) return json(404, { error: "workflow does not exist" });
       if (method === "GET") return json(200, { config: w.findingAction ?? null, rules: [] });
-      if (method === "PUT") { w.findingAction = body; return json(200, { config: body }); }
+      if (method === "PUT") {
+        const known = new Set(s.projects.flatMap((p) => p.rules.map((r) => r.ruleId)));
+        const unknown = body.ruleIds.filter((r) => !known.has(r));
+        if (unknown.length) return json(400, { error: "unknown_rule", ruleIds: unknown });
+        w.findingAction = body; return json(200, { config: body }); }
     }
     if ((m = path.match(/^\/api\/workflows\/([^/]+)$/))) {
       const w = orgWf(m[1]) ? wfRow(orgWf(m[1]), "preset") : persWf(m[1]) ? wfRow(persWf(m[1]), "personal") : null;
@@ -83,7 +89,9 @@ export function fakeLaam(seed = {}) {
       const p = s.presets.find((x) => x.id === m[1]); if (!p) return json(404, { error: "not_found" });
       if (!m[2] && method === "GET") return json(200, { preset: { ...p } });
       if (!m[2] && method === "PATCH") { Object.assign(p, body); return json(200, { preset: p }); }
-      if (m[2] === "items" && method === "PUT") { p.items = body.items.map((i) => ({ itemType: i.itemType, itemId: i.itemId ?? null, connectorRef: i.connectorRef ?? null, core: !!i.core, locked: !!i.locked })); return json(200, { ok: true }); }
+      if (m[2] === "items" && method === "PUT") {
+        const bad = body.items.find((i) => i.itemType === "connector" && !ALLOWED.has(i.connectorRef));
+        if (bad) return json(400, { error: "connector_not_allowed", message: `connector "${bad.connectorRef}" cannot be bundled` }); p.items = body.items.map((i) => ({ itemType: i.itemType, itemId: i.itemId ?? null, connectorRef: i.connectorRef ?? null, core: !!i.core, locked: !!i.locked })); return json(200, { ok: true }); }
       if (m[2] === "publish" && method === "POST") { p.status = "published"; return json(200, { version: 1 }); }
       if (m[2] === "assignments" && method === "PUT") { p.assignments = body.userIds.map((userId) => ({ userId, status: "active" })); return json(200, { added: body.userIds, removed: [] }); }
     }

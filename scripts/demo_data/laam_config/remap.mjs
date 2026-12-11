@@ -5,7 +5,8 @@
 // idMap = { agent, skill, workflow, preset, connector, user: { <source id>: <demo id> }, demoEmails: [..] }
 //   - agent/skill/workflow/preset map to the ids created in the demo org. Import creates entities in dependency
 //     order and calls remap once per phase with `sections`, so only the kinds a phase needs must be known yet.
-//   - connector maps prod connector slugs to the demo org's slugs (intel / laam_cases are built in and pass through).
+//   - connector maps prod MCP server slugs (graph `mcp` nodes) to the demo org's slugs (intel / laam_cases pass through).
+//     Preset connector items and graph `connector` nodes use catalog ids (CATALOG_CONNECTORS), never mapped.
 //   - user maps source user ids (preset assignees) to the demo users.
 //   - demoEmails are the only emails allowed to survive; every other email is replaced by demoEmails[0].
 
@@ -13,6 +14,10 @@ const SECRET_RE = /(api[_-]?key|token|secret|password|authorization|bearer)/i;
 const CRED_URL_RE = /[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@/i; // scheme://user[:pass]@host
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const BUILTIN_CONNECTORS = new Set(["intel", "laam_cases"]);
+// Connector ids a preset may bundle (and the catalog ids a graph `connector` node names): the non-hidden registry
+// ids plus "daab". Mirrors ALLOWED_CONNECTORS in LAAM/src/lib/presets/service.ts (~:66) built from
+// LAAM/src/lib/connectors/registry.ts (laam_cases is hidden, so it is NOT allowed). Same on prod and local.
+const CATALOG_CONNECTORS = new Set(["demo", "github", "trello", "jira", "google-drive", "google-calendar", "gmail", "slack", "whatsapp", "zalo", "apilayer", "public_apis", "daab"]);
 const ALL_SECTIONS = ["skills", "agents", "workflows", "presets", "personal.skills", "personal.agents", "personal.workflows", "personal.schedules", "recipients", "project"];
 
 /** Paths (never values) of every key or string value that looks like a secret. */
@@ -47,6 +52,19 @@ function mapConnector(idMap, slug) {
   return mapId(idMap, "connector", slug);
 }
 
+function presetConnector(ref) {
+  if (!CATALOG_CONNECTORS.has(ref)) throw new Error(`remap: preset connector "${ref}" is not allowed (400 connector_not_allowed): allowed ${[...CATALOG_CONNECTORS].join(", ")}`);
+  return ref;
+}
+
+function dupNames(list, label) {
+  const seen = new Set();
+  for (const x of list || []) {
+    if (seen.has(x.name)) throw new Error(`remap: duplicate ${label} name in export: "${x.name}" (upsert-by-name needs unique names; rename one in prod or drop it from the export)`);
+    seen.add(x.name);
+  }
+}
+
 function scrubEmails(value, allowed, replacement) {
   const walk = (v) => {
     if (typeof v === "string") return v.replace(EMAIL_RE, (m) => (allowed.has(m.toLowerCase()) ? m : replacement));
@@ -63,7 +81,7 @@ function remapGraph(graph, idMap) {
     nodes: g.nodes.map((n) => {
       if (n.kind === "agent" && n.customAgentId) return { ...n, customAgentId: mapId(idMap, "agent", n.customAgentId) };
       if (n.kind === "mcp") return { ...n, server: mapConnector(idMap, n.server) };
-      if (n.kind === "connector") return { ...n, connectorId: mapConnector(idMap, n.connectorId) };
+      if (n.kind === "connector") return { ...n, connectorId: CATALOG_CONNECTORS.has(n.connectorId) ? n.connectorId : mapConnector(idMap, n.connectorId) };
       if (n.kind === "foreach") return { ...n, body: walkNodes(n.body) };
       return n;
     }),
@@ -85,6 +103,14 @@ function remap(exported, idMap, opts) {
   // Source recipients are dropped (replaced below), so they are not scrubbed; everything else is.
   const { recipients: _drop, ...rest } = exported;
   const x = scrubEmails(rest, allowed, demoEmails[0]);
+
+  dupNames(exported.org && exported.org.agents, "org agent");
+  dupNames(exported.org && exported.org.skills, "org skill");
+  dupNames(exported.org && exported.org.workflows, "org workflow");
+  dupNames(exported.presets, "preset");
+  dupNames(exported.personal && exported.personal.agents, "personal agent");
+  dupNames(exported.personal && exported.personal.skills, "personal skill");
+  dupNames(exported.personal && exported.personal.workflows, "personal workflow");
 
   const out = {};
   const org = x.org || { skills: [], agents: [], workflows: [] };
@@ -110,7 +136,7 @@ function remap(exported, idMap, opts) {
       srcId: p.id, localId: knownId(idMap, "preset", p.id), name: p.name, description: p.description ?? null, priority: p.priority ?? 0, status: p.status,
       items: p.items.map((i) =>
         i.itemType === "connector"
-          ? { itemType: "connector", connectorRef: mapConnector(idMap, i.connectorRef), core: !!i.core, locked: !!i.locked }
+          ? { itemType: "connector", connectorRef: presetConnector(i.connectorRef), core: !!i.core, locked: !!i.locked }
           : { itemType: i.itemType, itemId: mapId(idMap, i.itemType, i.itemId), core: !!i.core, locked: !!i.locked }),
       userIds: (p.assignedUserIds || []).map((u) => mapId(idMap, "user", u)),
     }));
