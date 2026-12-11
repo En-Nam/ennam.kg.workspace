@@ -167,10 +167,10 @@ aws s3 sync "$SRC/private/laam/" "$LAAM/private/laam/" --source-region ap-southe
 aws s3 sync s3://salonbookly-us-east-2-public-storage/laam-demo/ "$LAAM/media/laam/intel-media/" --region us-east-2
 ```
 
-### Bước 4. Deploy với env mới
-Cập nhật `laam-app.env` và `kg-server.env` (bản đã sửa sẵn, cộng access key mới ở bước 2), rồi deploy lại LAAM và kg-server.
+### Bước 4. Cập nhật env, báo team dev deploy
+Cập nhật `laam-app.env` và `kg-server.env` (bản đã sửa sẵn, cộng access key mới ở bước 2) vào nơi pipeline lấy env. Env chỉ có hiệu lực khi có lần deploy code mới.
 
-Bản LAAM mới (hỗ trợ `INTEL_MEDIA_S3_PREFIX`) sẽ do team dev deploy **sau khi** DevOps làm xong bước 1 đến bước 5. LAAM bản cũ chạy với env mới vẫn bình thường. **Chỉ làm bước 6 trở đi khi team dev báo LAAM bản mới đã lên.**
+Xong thì **báo team dev**. Team dev deploy LAAM bản mới (hỗ trợ `INTEL_MEDIA_S3_PREFIX`) và kg-server; lần deploy này áp dụng luôn env mới. **Chỉ làm bước 5 trở đi khi team dev báo đã deploy xong.**
 
 ### Bước 5. Copy lại một lần nữa
 Bắt những file được upload trong lúc chuyển (chạy lại 3 lệnh `aws s3 sync` đầu tiên của bước 3).
