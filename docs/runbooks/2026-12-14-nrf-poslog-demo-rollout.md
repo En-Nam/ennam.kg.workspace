@@ -19,6 +19,9 @@ Plan: `docs/superpowers/plans/2026-12-11-nrf-poslog-demo-workspace.md`. Ghi chú
 ## 1. Phát hành code + pack (thứ tự bắt buộc — X1)
 1. Merge nhánh → `main` → `deploy-dev` cho **ennam.kg.go (kg-server/DAAB)**, **ennam.kg.python (worker, `deploy-dev-worker`)**, **LAAM**.
    Cùng đợt có: tính năng chỉnh ngưỡng (LAAM migration 0066), sửa hồ sơ `e9dabc5d`, `neg()`, net sales v4.
+   Cũng có: sửa hồ sơ sau E2E (checklist nhận giờ 12h, AI check biết luật + đủ dữ kiện, PDF không lộ tên connector),
+   giao diện khung "Police report", bảng giao dịch cuộn ngang cố định cột đầu.
+   Đầu nhánh đã push 2026-12-12: go `437f928`, python `754ccc4`, packs `24e5f0d`, LAAM `63b51e44`, workspace `fd68fe2`+.
 2. Chờ CodePipeline xanh (`devshared-dev-kg-server`, worker, `devshared-dev-laam-app`).
 3. Kiểm server vẫn chạy pack **0.7.7** bình thường (Home T-log có số, không lỗi nạp pack).
 4. Push packs `main` rồi tag **`v0.7.8`** (publish.yml). Cài 0.7.8 cho các dự án (DAAB → Industry templates).
