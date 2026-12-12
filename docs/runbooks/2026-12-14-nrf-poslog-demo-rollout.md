@@ -27,6 +27,19 @@ Plan: `docs/superpowers/plans/2026-12-11-nrf-poslog-demo-workspace.md`. Ghi chú
 4. Push packs `main` rồi tag **`v0.7.8`** (publish.yml). Cài 0.7.8 cho các dự án (DAAB → Industry templates).
 5. Ghi chú: lần chạy đầu sau 0.7.8 **tính lại toàn bộ lịch sử**; net sales đổi ở ngày có hàng trả lại (đã báo trong CHANGELOG).
 
+### 1b. Báo cáo "POS exceptions" (P0 #4, spec `2026-12-12-pos-exceptions-report-design.md`) — nếu phát hành cùng đợt
+- Pack: thay bước 4 bằng tag **`v0.7.9`** (0.7.8 + cột bằng chứng mới; không tính lại lịch sử). **Pack 0.7.9 phải chạy
+  trên server TRƯỚC khi mở trang `/home/exceptions`**: trên 0.7.8, tab Voids tạo hồ sơ/ghi kết luận trả 422, không ẩn được
+  post-void, và bảng theo nhân viên báo 0 post-void.
+- LAAM migration **0067** (finding.origin, exception_review, workflow.suggestedSchedule) chạy cùng deploy.
+- Ngay sau deploy LAAM: chạy **`npm run schedules:recompute -- --dry-run`**, đọc các dòng `failed` (múi giờ không hợp lệ),
+  rồi chạy thật `npm run schedules:recompute`. Không chạy thì mỗi lịch workflow bắn thêm 1 lần ở giờ cũ.
+  Lịch cũ lưu `Asia/Ho_Chi_Minh` → từ nay chạy theo giờ VN (owner đã chấp nhận).
+- Thêm cột bằng chứng làm đổi `evidenceHash`: hồ sơ đang mở trên post-void/void/refund sẽ báo "evidence changed" một lần
+  và có thể quay về In review (prod chưa có khách → chỉ ảnh hưởng hồ sơ demo; kiểm lại INC demo sau deploy).
+- Workflow "Weekly POS exceptions review" chỉ có ở org cài preset Sales sau bản này → với org demo: Settings → áp lại preset
+  Sales (hoặc thêm workflow tay), rồi bật lịch thứ Hai 07:00 (form điền sẵn, người dùng tự bật).
+
 ## 2. Ennam Admin (prod) — kiểm cấu hình trước
 - `DAAB_ORG_PROVISIONING=1` phải bật trên Admin prod (local đang tắt nên phải chạy `npm run daab:backfill --org <id> --apply`).
   Nếu prod tắt: báo DevOps hoặc dùng backfill như local.
