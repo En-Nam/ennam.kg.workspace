@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16, React 19, Drizzle/Postgres, zod, Vitest (`--project unit|integration`, never bare).
 
-**Plan version:** v2.1, after Opus plan reviews 1–2 (`.superpowers/sdd/2026-12-12-exceptions-chat-voice-plan-review.md`).
+**Plan version:** v2.2, after Opus plan reviews 1–3 (`.superpowers/sdd/2026-12-12-exceptions-chat-voice-plan-review.md`).
 
 **Spec:** `docs/superpowers/specs/2026-12-12-exceptions-chat-voice-design.md` (v2.1). Reviews: `.superpowers/sdd/2026-12-12-exceptions-chat-voice-spec-review.md`. All code paths are under `LAAM/`.
 
@@ -66,7 +66,7 @@
 **Interfaces:**
 - Consumes: T1 table.
 - Produces:
-  - `type RunRow = { n: number; ref: ItemRef; locationId: string; day: string }`
+  - `type RunRow = { n: number; ref: ItemRef; locationId: string; day: string; time: string | null; receipt: string | null; amount: number | null }` — `time`/`receipt`/`amount` are display values only (for the confirm card; never used to locate evidence)
   - Own codec (do NOT reuse `chat/handles.ts` base32: private, lossy). `runHandle(id: string): string` → `"R"` + RFC4648 base32 of the 16 uuid bytes, trailing 3 bits zero-padded → 26 chars; `runIdOfHandle(h: string): string | null` — regex `^R[A-Z2-7]{26}$`, decode, re-encode and compare (non-canonical last char → null), format back to 8-4-4-4-12.
   - `createPendingRun(p: { id; orgId; projectId; userId; conversationId; query }): Promise<void>`
   - `completeRun(id: string, v: { rows: RunRow[]; total: number; truncated: boolean }): Promise<void>` (sets `status='ready'`)
@@ -120,7 +120,7 @@
 
 - [ ] Step 1: failing tests (deps injected: report, runs, tender, anchor):
   - "default day is the dashboard anchor and kind post_void"
-  - "rows are numbered globally: page 2 starts at 16" and "run stores exactly the shown rows with day from the time column"
+  - "rows are numbered globally: page 2 starts at 16" and "run stores exactly the shown rows with day from the time column and their time/receipt/amount display values"
   - "header is per store-day and never summed; void/refund header null with header_note"
   - "approver_is_cashier true only when approver_id === employee_id on refunds"
   - "tender only fetched for post_void shown rows"
@@ -145,7 +145,7 @@
 **Interfaces:**
 - Consumes: T2 (`loadUsableRun`, `pickRows`, `tightWindow`, `storesOf`), visibility-aware `heldCases(userId, …)` (`outcomes.ts:73-79`) — a case the member cannot see gives "Row n is already in an open case" without a ref —, `locateProject(userId, run.projectId)` + `storeGrantFor` against the selected store (grant may have shrunk since the run), `disabledFindingActions` (`${KIND_DEF[kind].primaryRule}:create_case` as `case-from-report.ts:73`), `createCaseFromReport`, `recordOutcomes` (T1 key), the turn's usable project ids and `conversationId` (T3 options).
 - Produces: model schemas `{ run?: string /* ^R[A-Z2-7]{26}$ */; rows: number[] }` and `{ run?; rows; outcome; note }`; resolved schema `{ $resolved: { projectId, runId, kind, locationId, from, to, items: ItemRef[], idempotencyKey: string(uuid), outcome?, note? }, display: { kind, store, days: string[], count, amount, rows: {n,time,receipt,amount}[], outcome?, note? } }`.
-- Card: `actionPreview` puts the title AND the row lines into `summary` (Constellation streams/speaks only `summary`, `route.ts:1603`).
+- Card: row lines (n, time, receipt, amount) come from the stored `RunRow` display values (no rescan at PROPOSE). `actionPreview` puts the title AND the row lines into `summary` (Constellation streams/speaks only `summary`, `route.ts:1603`).
 - Refusal contract: model path returns `{ error: <code>, message: <English for the model> }`; users see `intel.exceptions.denial.<code>` (T6 resolves it, never shows `message`). EXECUTE result `{ done: true, message, case_ref? }` (case ref only here; narration args stay count/store/days/outcome). Every EXECUTE refusal carries `executed: false` (`actions.ts:299,313`).
 - Denial codes → fixed messages (`unknown_rows` says which rows are valid in the latest table, e.g. "rows 16–30"); EXECUTE also maps `CaseDenial` `forbidden`, `items_in_open_case`, `multi_location`, `action_unavailable`: `no_run`, `stale_run`, `foreign_run`, `unknown_rows` (lists valid numbers), `mixed_stores` (names stores), `items_in_open_case` ("Row n is already in open case INC-…"), `forbidden`, `action_unavailable`, and at EXECUTE `items_not_in_evidence`, `window_too_large`, `not_found`, `empty_selection`.
 
