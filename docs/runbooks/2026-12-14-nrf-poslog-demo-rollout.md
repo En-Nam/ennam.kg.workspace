@@ -40,10 +40,9 @@ Tài khoản demo (mật khẩu: hỏi owner; giống bộ T-log demo):
 
 Các bước:
 1. `owner.poslog` tự đăng ký trên app.laam, tên công ty **AIOS POSLog Demo Co**.
-   ⚠️ **Quyết định trước thứ Hai:** email yopmail **không được dùng thử miễn phí** ("disposable email"), và trên prod Stripe là **thật**
-   (local dùng sandbox, đã thanh toán bằng thẻ test). Chọn một: (a) đăng ký bằng email thật của team rồi chọn Free trial → Admin duyệt;
-   (b) đăng ký gói trả phí rồi Admin cấp "Không giới hạn"/token — kiểm xem Admin có duyệt được tổ chức trả phí chưa thanh toán không (local: không có nút duyệt);
-   (c) cách khác owner chọn.
+   Stripe trên prod vẫn là **sandbox** (owner xác nhận 2026-12-12) → làm như local: chọn gói **Pro**, 1 chi nhánh → Continue to payment →
+   thẻ test `4242 4242 4242 4242`, hạn bất kỳ trong tương lai (vd 12/30), CVC bất kỳ, tên/địa chỉ giả (vd US, 10001) → Subscribe.
+   Thanh toán xong tổ chức tự **Hoạt động** (credit kèm gói). Lưu ý: yopmail không chọn được Free trial ("disposable email").
 2. Admin: tổ chức hoạt động → mục DAAB → **"Tạo project mới"** (Admin tự tạo dự án DAAB + kết nối LAAM). Kiểm "Chủ tổ chức đã liên kết".
 3. `owner.poslog` vào DAAB qua SSO (link DAAB trong LAAM):
    - Industry templates: bật **Retail** + **Pharmacy** (0.7.8).
