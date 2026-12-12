@@ -58,7 +58,7 @@ Các bước:
    Thanh toán xong tổ chức tự **Hoạt động** (credit kèm gói). Lưu ý: yopmail không chọn được Free trial ("disposable email").
 2. Admin: tổ chức hoạt động → mục DAAB → **"Tạo project mới"** (Admin tự tạo dự án DAAB + kết nối LAAM). Kiểm "Chủ tổ chức đã liên kết".
 3. `owner.poslog` vào DAAB qua SSO (link DAAB trong LAAM):
-   - Industry templates: bật **Retail** + **Pharmacy** (0.7.8).
+   - Industry templates: bật **Retail** + **Pharmacy** (0.7.9, xem §1b).
    - Refresh numbers → Business time zone **America/New_York** → xác nhận đổi.
 4. Nhân viên Ennam (tài khoản staff DAAB): tab **POS data** → bật, ghi chú đồng ý "Internal demo data: synthetic history + AIOS mock file".
 5. LAAM `owner.poslog` → Settings → Users → tạo link mời **Admin** (dùng ngay cho `admin.poslog`), tạo link mời **Member** (dùng cho `member.poslog`).
