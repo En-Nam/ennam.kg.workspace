@@ -1,4 +1,4 @@
-# POS exceptions report Implementation Plan (v2.1)
+# POS exceptions report Implementation Plan (v2.2)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use `superpowers:subagent-driven-development`. Steps use checkbox (`- [ ]`) syntax.
 
@@ -20,7 +20,7 @@
 - `.superpowers/sdd/2026-12-12-pos-exceptions-plan-review.md` (C1–C3, I1–I12, minors 1–15)
 - `…-plan-review-2.md` (N1–N8, minors a–g)
 
-This is v2.1; each fix is tagged where it applies.
+This is v2.2 (plus `…-plan-review-3.md`: R1, R2); each fix is tagged where it applies.
 
 ## Global Constraints
 
@@ -192,7 +192,7 @@ The `post_void` availability-with-no-tender test is a guard only, not coverage [
     - validate the zone
   - `src/lib/workflow/data-access-gate.ts:117` select gains `timezone`; `:138` uses it
   - `src/lib/presets/lifecycle.ts:17-24` select gains `timezone`; `:49` uses it
-- **Modify** `src/components/workflows/RecurrencePicker.tsx:105`: the preview uses `nextScheduleRun(cron, new Date(), timeZone).toLocaleString(undefined, { dateStyle:"short", timeStyle:"short", timeZone })`. `next-run.ts` stays client-safe (no server imports) [N6].
+- **Modify** `src/components/workflows/RecurrencePicker.tsx:105`: the preview uses `nextScheduleRun(cron, new Date(), timeZone).toLocaleString(undefined, { dateStyle:"short", timeStyle:"short", timeZone })`. `next-run.ts` stays client-safe (no server imports). Add a `timeZone` prop to `RecurrencePicker`, and pass it from both callers in `ScheduleCard.tsx` (`:82` create, `:129` edit) [N6].
 - **Modify** the schedule form: a timezone `<select>` (label key in `dictionaries/workflows.ts`, owned by T2 [f]) from `offeredTimeZones()`, with prop `defaultTimeZone?: string` that the page fills from `defaultScheduleTimeZone`.
 - **Create** `src/lib/workflow/recompute-next-run.ts` (the logic) and `scripts/recompute-schedule-next-run.ts` (a thin wrapper, following `migrate-is-template.ts`): recompute `nextRunAt` for enabled schedules; idempotent [d]. Add npm script `"schedules:recompute": "tsx scripts/recompute-schedule-next-run.ts"`, same style as `migrate:is-template`.
 - **Modify** `vitest.config.ts`: `process.env.TZ = "UTC"` at the top, and `TZ: "UTC"` in both projects' `env`.
@@ -257,7 +257,7 @@ The `post_void` availability-with-no-tender test is a guard only, not coverage [
     outcomes: Record<string, OutcomeView>; cases: Record<string, HeldView>;
     header?: { locationId: string; day: string; count: number; amount: number; minCount: number; minAmount: number }[] };
   export type KindRows = { columns: string[]; rows: unknown[][]; partial: boolean };
-  export type ReportOpts = { via: string; onOrgMcpResult?: (r: unknown) => void };   // same shapes as providerForProject's options (factory.ts:72,80)
+  export type ReportOpts = { via: ProviderVia; onOrgMcpResult?: (r: unknown) => void };   // same shapes as providerForProject's options (factory.ts:72,80)
   export type ReportCtx = { scoped: Scoped; role: string; grant: StoreGrant; provider: MetricsProvider; stores: string[]; q: ReportQuery;
     run: AnalysisRun | null; rules: Rule[]; overrides: OverrideRow[] };   // run = latestSucceededRun; rules = packForSummary(run.summary); overrides = drizzleRepo(db).loadOverrides — loaded ONCE by T4a [N2]
   export type ReportDeps = {
@@ -273,7 +273,7 @@ The `post_void` availability-with-no-tender test is a guard only, not coverage [
   export async function runExceptionReport(userId: string, projectId: string, q: ReportQuery, opts: ReportOpts, deps?: Partial<ReportDeps>): Promise<{ stores: string[]; role: string; kinds: Partial<Record<ExceptionKind, KindResult>>; employees: EmployeeRow[] } | null>;
   ```
 
-  **`EmployeeRow`, `KindRows` and `ReportCtx` are owned by T4a in `kinds.ts`** (types only, client-safe for `EmployeeRow`) [N2, a]. T4b and T4c import them and never edit `kinds.ts`. `EmployeeRow` is:
+  **`EmployeeRow` is owned by T4a in `kinds.ts`; `KindRows`, `ReportOpts` and `ReportCtx` live in `report.ts` as declared below. Both are owned by T4a** (types only, client-safe for `EmployeeRow`) [N2, a]. T4b and T4c import them and never edit `kinds.ts`. `EmployeeRow` is:
 
   ```ts
   { locationId; employeeId; transactions; voidRate|null; peerVoidRate|null; voidGap|null; postVoids; postVoidAmount; postVoidRate|null; peerPostVoidRate|null; postVoidGap|null; postVoidPartial; voidedByCount; refundRate|null; peerRefundRate|null; refundGap|null; refundAmount; noReceiptPct|null; peerNoReceiptPct|null; noReceiptGap|null; approverIsCashier; rankGap|null; lowVolume }
@@ -392,6 +392,8 @@ The `post_void` availability-with-no-tender test is a guard only, not coverage [
 
 ### Task 6a: Case from the report (LAAM) [C2, I2, I3, I4, m5, m6]
 
+Read **Deliberate deviations** in Global Constraints first.
+
 Blast radius: `createIncidentCase` is shared by Review items, workflow `case_create` and chat.
 
 **Files**
@@ -406,10 +408,10 @@ Blast radius: `createIncidentCase` is shared by Review items, workflow `case_cre
   - Check each row's `location_id` column equals `locationId`.
   - Compute the smallest covering whole-day window from the found rows.
 - **Create** `src/lib/intel/exceptions/case-from-report.ts`: `export async function createCaseFromReport(userId, projectId, input)`. Steps:
-  0. **Replay first:** if an `incident_case` with this `idempotencyKey` exists for this creator on an `origin='review'` finding, return it before any re-scan [N8].
-  1. `locateProject` → role is not viewer → `storeGrantFor` contains `locationId`.
+  1. `locateProject` → role is not viewer → `storeGrantFor` contains `locationId` (runs **first**) [R2].
+  1b. **Replay:** if an `incident_case` with this `(projectId, idempotencyKey)` exists, its `createdBy` is the caller, and its finding has `origin='review'` with `createdBy` the caller, return `{caseId, ref, created:false}` before any re-scan. If the key exists under any other condition → `bad_status` (409) [N8, R2].
   2. `bp.disabledFindingActions.includes(`${primaryRule}:create_case`)` → `action_unavailable`.
-  3. `rescanItems`, then build `evRefs = { metricKey, from: window.from, to: window.to, dims: { location_id } }` (`EvidenceRefs` is deterministic) and `buildCaseItemRows(...)`. This is **all provider work, outside any transaction**.
+  3. `rescanItems` (permission, row `location_id`, window). Then build `evRefs = { metricKey, from: window.from, to: window.to, dims: { location_id } }` and call `findingEvidenceItems(provider, evRefs, refs, scoped.ctx.view)`. A non-empty `missing` → 422 `items_not_in_evidence`. Pass its `found` to `buildCaseItemRows(ctx, caseId, evRefs, refs, found)`. Never build item rows from the rescan map. All of this is provider work, outside any transaction [R1].
   4. One `db.transaction`: `pg_advisory_xact_lock(hashtext(dedupeKey))` → find or insert the review finding (spec §3 values) → `insertIncidentCase(tx, …)`.
   5. On `IDEMPOTENCY_UNIQUE` or `ITEM_UNIQUE`, the transaction rolls back. Then do replay or `heldOutcome` exactly as `service.ts:167-175` does, against the review finding looked up by `dedupeKey` (it may exist from an earlier request).
   - No cleanup delete is needed. Record that in the report.
@@ -427,7 +429,8 @@ Blast radius: `createIncidentCase` is shared by Review items, workflow `case_cre
 - **`disabled create_case`.**
 - **`voids tab works`.**
 - **`retry after evidence changed`:** the same key replays the case and does not return 422.
-- **Existing suites rerun:** `cases/service.int.test.ts`, `workflow/case-create*.int.test.ts`, and the suites of every `resolveItems` caller (`addItemsToCase`, export re-check).
+- **`replay refused after grant revoked`** → 404 or 403, with no ids [R2].
+- **Existing suites rerun:** `cases/service.int.test.ts`, `workflow/case-create*.int.test.ts`, and the suites of `resolveItems`' two callers (find them with `grep -rn resolveItems src/lib/intel/cases`).
 - **Unit:** `route-inventory.test.ts`.
 
 **Steps:** FAIL → implement → (controller) int PASS → commit `feat(cases): create incident cases from the POS exceptions report`.
@@ -449,6 +452,8 @@ Blast radius: `createIncidentCase` is shared by Review items, workflow `case_cre
 **Steps:** FAIL → implement → PASS → commit `feat(cases): report-opened cases say so on the page, packet and AI check`.
 
 ### Task 7: Row outcomes + case badges (LAAM) [I6, I2, m11]
+
+Read **Deliberate deviations** in Global Constraints first.
 
 **Files**
 - **Create** `src/lib/intel/exceptions/outcomes.ts`:
@@ -476,6 +481,8 @@ Blast radius: `createIncidentCase` is shared by Review items, workflow `case_cre
 **Steps:** FAIL → implement → (controller) int PASS → commit `feat(intel): exception review outcomes and case badges`.
 
 ### Task 8: Page `/home/exceptions` (LAAM) [m8, m9, m10]
+
+Read **Deliberate deviations** in Global Constraints first.
 
 **Files**
 - Under `src/app/(app)/home/exceptions/` create:
@@ -521,7 +528,7 @@ Blast radius: `createIncidentCase` is shared by Review items, workflow `case_cre
   - refuses role viewer;
   - requires `project` when the user has more than one business project (`:79-91`);
   - window: 7 days ending at the as-of day (`dashboardAnchor`);
-  - calls `runExceptionReport` (all kinds, grant stores), passing its run's `{ via, onOrgMcpResult }` so DAAB calls bill to the run [N1].
+  - calls `runExceptionReport` (all kinds, grant stores), passing its run's `{ via, onOrgMcpResult }` so DAAB calls bill to the run [N1]. Test: the node's DAAB calls invoke the run's `onOrgMcpResult`.
 - Its output:
   ```
   { window,
