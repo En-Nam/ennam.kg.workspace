@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16, React 19, Drizzle/Postgres, zod, Vitest (`--project unit|integration`, never bare).
 
-**Plan version:** v2, after Opus plan review 1 (`.superpowers/sdd/2026-12-12-exceptions-chat-voice-plan-review.md`).
+**Plan version:** v2.1, after Opus plan reviews 1–2 (`.superpowers/sdd/2026-12-12-exceptions-chat-voice-plan-review.md`).
 
 **Spec:** `docs/superpowers/specs/2026-12-12-exceptions-chat-voice-design.md` (v2.1). Reviews: `.superpowers/sdd/2026-12-12-exceptions-chat-voice-spec-review.md`. All code paths are under `LAAM/`.
 
@@ -49,7 +49,7 @@
 - Produces: table `exception_report_run` (house style, `src/db/schema.ts:1431-1445`): `id text pk $defaultFn(randomUUID)`, `orgId text not null`, `projectId text not null → businessProjects (cascade)`, `userId text not null → users (cascade)`, `conversationId text not null → chatConversations (cascade)`, `query jsonb not null`, `rows jsonb not null default '[]'`, `total integer not null default 0`, `truncated boolean not null default false`, `status text not null default 'pending'` (check `exception_report_run_status_chk` in `pending`,`ready`), `createdAt timestamp not null default now()`; index `(userId, conversationId, createdAt desc)`.
 - Produces: `exception_review.idempotencyKey text null` + partial unique index on `(projectId, idempotencyKey, itemKind, itemId) WHERE idempotencyKey IS NOT NULL`.
 - Produces: `ReportOpts = { via; onOrgMcpResult?; runId?: string }` — `{ runId, via }` added to the `pos_exceptions.run` audit target **only when `runId` is given** (page/workflow audits unchanged; `report.test.ts:170-179` stays green).
-- Produces: `recordOutcomes(userId, projectId, input & { idempotencyKey?: string })` → `CaseOutcome<{ count: number; inserted: number }>`; `inserted` from `.returning({ id })` in the tx; audit only when `inserted > 0`. With a key: look the key up **before** the rescan; if rows exist return `{ count, inserted: 0 }` (replay is ok even if evidence moved, like `createCaseFromReport`).
+- Produces: `recordOutcomes(userId, projectId, input & { idempotencyKey?: string })` → `CaseOutcome<{ count: number; inserted: number }>`; `inserted` from `.returning({ id })` in the tx; audit only when `inserted > 0`. With a key: after the role/grant check, look the key up **before** the rescan; if rows exist return `{ count, inserted: 0 }` (replay is ok even if evidence moved, like `createCaseFromReport`).
 - Migration: `npm run db:generate` → `drizzle/0068_<random>.sql`, `meta/0068_snapshot.json`, `_journal.json` entry — commit all three. Only the controller runs `db:migrate` and integration tests.
 
 - [ ] Step 1: failing tests — `report.test.ts`: "audit target carries runId and via when given" (stub audit dep, assert `{ runId: "r1", via: "chat" }` in target); `outcomes` int test: "same idempotencyKey twice inserts once and audits once" (second call `inserted === 0`, `pos_exceptions.review` audit count 1); "key replay after evidence moved returns ok with inserted 0"; "audit target unchanged when runId absent".
@@ -90,20 +90,32 @@
 - Modify: `src/i18n/dictionaries/...` only if the tool emits localized text (guidance stays English for the model)
 
 **Interfaces:**
-- Step 0 produces: `rowFacts(r: KindResult, kind: ExceptionKind, stores: string[], fallbackDay: string, sliceStart: number, pageSize: number): { ref: ItemRef | null; store: string | null; day: string; alertFindingId: string | null; reviewed: boolean; inCase: HeldView | null }[]` — pure (no React/`next/*`), the logic now inside `page.tsx` `kindModel` (`:37-72`: `CASE_TIME_COLUMNS` day slice with fallback, `location_id` else single store, `itemKeyOf`, alert/reviewed/inCase). `page.tsx` switches to it; `page.test.tsx` and `ExceptionsView.test.tsx` stay green.
+- Step 0 produces: `rowFacts(r: KindResult, kind: ExceptionKind, stores: string[], fallbackDay: string, sliceStart: number, pageSize: number): { ref: ItemRef | null; store: string | null; day: string; alertFindingId: string | null; reviewed: "no_issue" | "coaching" | null; inCase: HeldView | null }[]` — pure (no React/`next/*`), the logic now inside `page.tsx` `kindModel` (`:37-72`: `CASE_TIME_COLUMNS` day slice with fallback, `location_id` else single store, `itemKeyOf`, alert/reviewed/inCase). `page.tsx` switches to it; `page.test.tsx` and `ExceptionsView.test.tsx` stay green.
 - Consumes: T1 `ReportOpts.runId`; lazy-import `report` (as `read/workflow.ts:197`) or inject deps so unit tests never load next-auth; T2 `createPendingRun`, `completeRun`, `runHandle`; `runExceptionReport`; `fillOriginalTender(ctx, saleIds, {via})`; `dashboardAnchor(ctx.bp.asOfOverride, undefined, await asOfOf(ctx)) ?? asOfDate(new Date(), ctx.bp.timezone)`; page helpers for row meta (`itemKeyOf`, alert/case/outcome badges as in `src/app/(app)/home/exceptions/page.tsx` `kindModel`).
-- Produces: result JSON (the contract T5 reads — every key always present):
+- Produces: result JSON — THE single source of truth for T3 and T5 (every key below is always present; nullable keys hold `null`):
   ```
-  { run: string, as_of: string, kind: "post_void"|"void"|"refund", window: {from,to}, page: number, total: number,
-    more_available: boolean, coverage: { missing: {store,day}[], truncated: boolean },
-    header: null | {store, day, count, amount, min_count, min_amount, alerted}[],
+  { run: string | null,                       // null for view=employees (no run row)
+    as_of: string, kind: "post_void"|"void"|"refund", view: "rows"|"employees",
+    window: { from: string, to: string }, page: number, total: number, more_available: boolean,
+    coverage: { available: boolean, truncated: boolean, alerts_skipped: boolean },
+    header: null | { store: string, day: string, count: number, amount: number,
+                     min_count: number, min_amount: number, alerted: boolean }[],
     header_note: string | null,
-    rows: { n, store, time, receipt, amount, employee, reason, minutes_to_void, tender, has_receipt,
-            approver_is_cashier, in_alert, in_case, reviewed }[],   // ≤15, nulls for absent
-    employees: null | { rank, store, employee, transactions, rate, peer_rate, gap, low_volume }[],
+    rows: { n: number | null,                // null = row with no store: shown, not stored, not selectable
+            store: string | null, time: string | null, receipt: string | null, amount: number | null,
+            original_cashier: string | null,  // post_void: sale_employee_id; void/refund: null
+            voided_by: string | null,         // post_void: employee_id; void/refund: null
+            employee: string | null,          // void/refund: employee_id; post_void: null
+            reason: string | null, minutes_to_void: number | null, tender: string | null,
+            has_receipt: boolean | null, approver_is_cashier: boolean | null,
+            in_alert: boolean, in_case: string | null /* case ref or "" when not visible */,
+            reviewed: "no_issue" | "coaching" | null }[],     // ≤15; [] for view=employees
+    employees: null | { rank: number, store: string, employee: string, transactions: number,
+                        rate: number | null, peer_rate: number | null, gap: number | null, low_volume: boolean }[],
     can_act: boolean, guidance: string, no_digest: true }
   ```
-  Field rules: `run` is `null` for the employees view (no run row created). `coverage = { available: KindResult.available, truncated: totalAtLeast !== null, alerts_skipped: coverageSkipped }` (replaces `missing`; an unavailable kind says "unavailable", never 0). `alerted = (min_count > 0 && count ≥ min_count) || (min_amount > 0 && amount ≥ min_amount)`. Post_void rows carry `original_cashier` (`sale_employee_id`) and `voided_by` (`employee_id`) instead of `employee`. `receipt` for void = `idLabels[sale_id]` or null (never a raw id). `time` = the `CASE_TIME_COLUMNS` value as text (no `Date`). A row with no store is shown with `n: null`, not stored, not selectable. Employees: `rollup: true`, `kinds: []`, `compareEmployees`; per kind `rate/peer_rate/gap` = post_void `postVoidRate/peerPostVoidRate/rankGap`, void `voidRate/peerVoidRate/voidGap`, refund `refundRate/peerRefundRate/refundGap`. The project is always the turn's current intel project (no `project` arg). `runExceptionReport` returning null (e.g. a member naming a non-granted store) → fixed message, no run.
+  T5 builds its fixtures from this block only.
+  Field rules: `coverage = { available: KindResult.available, truncated: totalAtLeast !== null, alerts_skipped: coverageSkipped }` (an unavailable kind says "unavailable", never 0). `alerted = (min_count > 0 && count ≥ min_count) || (min_amount > 0 && amount ≥ min_amount)`. `receipt` for void = `idLabels[sale_id]` or null (never a raw id). `time` = the `CASE_TIME_COLUMNS` value as text (no `Date`). Employees: `rollup: true`, `kinds: []`, `compareEmployees`; per kind `rate/peer_rate/gap` = post_void `postVoidRate/peerPostVoidRate/rankGap`, void `voidRate/peerVoidRate/voidGap`, refund `refundRate/peerRefundRate/refundGap`. The project is always the turn's current intel project (no `project` arg). `runExceptionReport` returning null (e.g. a member naming a non-granted store) → fixed message, no run.
 - Args schema (strict, all optional): `kind`, `stores: string[]`, `day`, `from`, `to`, `view: "rows"|"employees"`, `page: int ≥ 1`.
 
 - [ ] Step 1: failing tests (deps injected: report, runs, tender, anchor):
@@ -116,7 +128,7 @@
   - "result has no raw item ids and stays under 6000 chars for 15 rows"
   - "pending run created before the report with runId passed to ReportOpts; completed after"
   - "employees view returns ≤15 ranked rows and no selection rows"
-  - digest: "a result with no_digest: true is never digested"
+  - digest: "a result with no_digest: true is never digested" (fixture > 6000 chars and ≥ 10 rows, so it would be digested without the marker)
   - "member naming a non-granted store → fixed message, no run row"; "row with no store has n null and is not stored"
   - Int: "tool writes a ready run and a pos_exceptions.run audit carrying runId"
 - [ ] Step 2: FAIL. Step 3: implement. Step 4: PASS + `npx tsc --noEmit`. Step 5: commit `refactor(exceptions): row facts helper` (step 0) then `feat(intel): chat tool runs the POS exceptions report with numbered rows`.
@@ -126,12 +138,13 @@
 **Files:**
 - Create: `src/lib/intel/chat/exceptions-actions.ts`, `src/lib/intel/chat/exceptions-actions.test.ts`, `src/lib/intel/chat/exceptions-actions.int.test.ts`
 - Modify: `src/lib/intel/chat/actions.ts` — keep `ACTION_TOOL_NAMES` unchanged; add `EXCEPTION_ACTION_TOOL_NAMES` (in `exceptions-actions.ts`) and make `isActionTool` true for both lists; at the TOP of `withActionGate` (propose), `actionPreview`, `actionAuditArgs`, `actionArgsForModel` branch `if (isExceptionAction(name)) return exceptions.<fn>(…)` before any `ActionToolName`-typed lookup; extend `ActionDeps` with `conversationId: string | null` and `usableProjectIds: ReadonlySet<string>` (from `usable`, `hook.ts:107`). No `conversationId` → PROPOSE refuses `no_run` (resume never needs it).
-- Modify: `src/lib/intel/chat/hook.ts` (offer the two tools when `canMutate`)
+- Modify: `src/lib/intel/chat/hook.ts` (offer the two tools when `canMutate`; fill the new `ActionDeps` fields)
+- Modify: `src/lib/intel/chat/actions.test.ts` (`:42` typed `ActionDeps` literal gains the new fields)
 - Modify: `src/i18n/dictionaries/intel.ts` (card title + row lines + reminder, denial messages `intel.exceptions.denial.<code>`, AND the T6 code-built user-message strings `intel.exceptions.userMsg.*` — vi/en/zh; T6/T7 add no dictionary keys of their own for these)
 
 **Interfaces:**
 - Consumes: T2 (`loadUsableRun`, `pickRows`, `tightWindow`, `storesOf`), visibility-aware `heldCases(userId, …)` (`outcomes.ts:73-79`) — a case the member cannot see gives "Row n is already in an open case" without a ref —, `locateProject(userId, run.projectId)` + `storeGrantFor` against the selected store (grant may have shrunk since the run), `disabledFindingActions` (`${KIND_DEF[kind].primaryRule}:create_case` as `case-from-report.ts:73`), `createCaseFromReport`, `recordOutcomes` (T1 key), the turn's usable project ids and `conversationId` (T3 options).
-- Produces: model schemas `{ run?: string; rows: number[] }` and `{ run?; rows; outcome; note }`; resolved schema `{ $resolved: { projectId, runId, kind, locationId, from, to, items: ItemRef[], idempotencyKey: string(uuid), outcome?, note? }, display: { kind, store, days: string[], count, amount, rows: {n,time,receipt,amount}[], outcome?, note? } }`.
+- Produces: model schemas `{ run?: string /* ^R[A-Z2-7]{26}$ */; rows: number[] }` and `{ run?; rows; outcome; note }`; resolved schema `{ $resolved: { projectId, runId, kind, locationId, from, to, items: ItemRef[], idempotencyKey: string(uuid), outcome?, note? }, display: { kind, store, days: string[], count, amount, rows: {n,time,receipt,amount}[], outcome?, note? } }`.
 - Card: `actionPreview` puts the title AND the row lines into `summary` (Constellation streams/speaks only `summary`, `route.ts:1603`).
 - Refusal contract: model path returns `{ error: <code>, message: <English for the model> }`; users see `intel.exceptions.denial.<code>` (T6 resolves it, never shows `message`). EXECUTE result `{ done: true, message, case_ref? }` (case ref only here; narration args stay count/store/days/outcome). Every EXECUTE refusal carries `executed: false` (`actions.ts:299,313`).
 - Denial codes → fixed messages (`unknown_rows` says which rows are valid in the latest table, e.g. "rows 16–30"); EXECUTE also maps `CaseDenial` `forbidden`, `items_in_open_case`, `multi_location`, `action_unavailable`: `no_run`, `stale_run`, `foreign_run`, `unknown_rows` (lists valid numbers), `mixed_stores` (names stores), `items_in_open_case` ("Row n is already in open case INC-…"), `forbidden`, `action_unavailable`, and at EXECUTE `items_not_in_evidence`, `window_too_large`, `not_found`, `empty_selection`.
@@ -172,7 +185,7 @@
 
 **Interfaces:**
 - Placement: after `isConfirmBody` (`route.ts:461-462`), before `assertCanConsume` (`:465`); session, rate limit, `requireMutator`, `assertOrgActive` already ran (`:440-458`).
-- Chain built like `handleConfirm` (`route.ts:1883-1893`), NOT resume: `intel = intelTurnOrLocked(userId, { lang, canMutate: true, conversationId, onOrgMcpResult })`; `internal = [...INTERNAL_TOOLS, ...intel.tools]`; `gateUnavailableActions(intel.guardDispatch(withSafety(makeDispatch(internal, {userId, orgId, now, lang, conversationId}, onEvent, undefined, "chat"), { internal, readAllow: await mcpReadAllow(userId), maxBytes })))`; catch `PendingWriteSignal` → `emitPendingWriteSuspend` with a fresh `assistantMsgId`, `LOCAL_ONLY_USAGE`, sealed model = `decideForUser({ orgId, userId, requested: <conversation row model>, kind: "chat" }).model`, `replyLang` = `resolveReplyLanguage` with the stored `replyLanguage` (as `:531`).
+- Chain built like `handleConfirm` (`route.ts:1883-1893`), NOT resume: `intel = intelTurnOrLocked(userId, { lang, canMutate: true, conversationId, onOrgMcpResult })`; `internal = [...INTERNAL_TOOLS, ...intel.tools]`; `gateUnavailableActions(intel.guardDispatch(withSafety(makeDispatch(internal, {userId, orgId, now, lang, conversationId}, onEvent, undefined, "chat"), { internal, readAllow: await mcpReadAllow(userId), maxBytes })), intel.tools)`; catch `PendingWriteSignal` → `emitPendingWriteSuspend` with a fresh `assistantMsgId`, `LOCAL_ONLY_USAGE`, sealed model = `decideForUser({ orgId, userId, requested: <conversation row model>, kind: "chat" }).model`, `replyLang` = `resolveReplyLanguage` with the stored `replyLanguage` (as `:531`).
 - Refusal: `streamText(convId, localized intel.exceptions.denial.<code>)` (`:1817`, persists). The code-built user message (`intel.exceptions.userMsg.*`) is inserted before dispatch.
 - Add `exp` to the `pending_write` frame (`route.ts:1607`, `lib/chat/frames.ts`) from the stored card's `exp` (`:1621`).
 - Produces: body `{ conversationId: string; action: { tool: "intel_exceptions_create_case"|"intel_exceptions_mark_reviewed"; run: string; rows: number[]; outcome?; note? }; mode?: "voice" }` → stream with a persisted code-built user message (localized "Create incident case: rows 1, 3 (00440)" / "Mark reviewed (no issue): rows 2 (00441)") then `pending_write` or a persisted fixed assistant refusal.
@@ -196,7 +209,7 @@
 ### Task 8: Constellation selection UI
 
 **Files:**
-- Modify: `src/components/constellation/DisplayPanel.tsx`, `src/components/constellation/ConstellationClient.tsx` (keep matching exceptions view on action/confirm turns; chip clears on any new send and on `exp`; chip summary carries row lines), `src/components/constellation/useConstellationChat.ts` (`act(action)` sending the T6 body with `mode:"voice"`), constellation dictionary
+- Modify: `src/components/constellation/DisplayPanel.tsx`, `src/components/constellation/ConstellationClient.tsx` (keep matching exceptions view on action/confirm turns; chip clears on any new send and on `exp`), `src/components/constellation/useConstellationChat.ts` (`act(action)` sending the T6 body with `mode:"voice"`), constellation dictionary
 - Test: `DisplayPanel.test.tsx`, `ConstellationClient.test.tsx`, `useConstellationChat.test.ts`
 
 **Interfaces:**
