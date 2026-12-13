@@ -1,0 +1,1526 @@
+[
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "pharmacy.claim_rejection_rate",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary",
+      "refund_void.b"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1132,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1117,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "pharmacy.rx_margin_pct",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1094,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1151,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "pharmacy.rx_net_sales_total",
+    "slots": [
+      "sales_trend.primary",
+      "store_ranking.primary",
+      "category_sales.primary"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1082,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1128,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "pharmacy.rx_revenue",
+    "slots": [
+      "sales_trend.primary",
+      "actual_vs_forecast.primary",
+      "store_ranking.primary"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1096,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1115,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "pharmacy.rx_sc_txn_count",
+    "slots": [
+      "sales_trend.primary",
+      "basket.a"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1091,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1131,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.avg_ticket",
+    "slots": [
+      "basket.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 80,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 67
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 92
+    },
+    "store_day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 72
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.cash_shortage_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1103,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1122,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.discount_rate",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 1.5985630893578806,
+    "day": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 73
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 77
+    },
+    "store_day": {
+      "rows": 47,
+      "hasMore": false,
+      "ms": 76
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.duplicate_refund_groups",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-07",
+    "day_value": 1,
+    "day": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 59
+    },
+    "week": {
+      "rows": 17,
+      "hasMore": false,
+      "ms": 65
+    },
+    "store_day": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 60
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.gross_margin_pct",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 42,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 94
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 201
+    },
+    "store_day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 91
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 188,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.labor_cost_pct",
+    "slots": [
+      "labor_productivity.cost"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1128,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1150,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.labor_hours",
+    "slots": [
+      "labor_productivity.hours"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1083,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1112,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.manual_override_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 1,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 57
+    },
+    "week": {
+      "rows": 12,
+      "hasMore": false,
+      "ms": 58
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 55
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.net_sales",
+    "slots": [
+      "sales_trend.primary",
+      "actual_vs_forecast.primary",
+      "store_ranking.primary",
+      "category_sales.primary",
+      "labor_productivity.sales"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 400,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 69
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 90
+    },
+    "store_day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 74
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 563,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.net_sales_total",
+    "slots": [
+      "category_sales.primary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 400,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 69
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 92
+    },
+    "store_day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 73
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 565,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.no_receipt_refund_pct",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-02",
+    "day_value": 100,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 64
+    },
+    "week": {
+      "rows": 4,
+      "hasMore": false,
+      "ms": 59
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 59
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.no_sale_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1093,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1135,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.override_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 0,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 63
+    },
+    "week": {
+      "rows": 12,
+      "hasMore": false,
+      "ms": 68
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 65
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.overtime_hours",
+    "slots": [
+      "labor_productivity.hours"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1103,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1135,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.refund_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 1,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 62
+    },
+    "week": {
+      "rows": 4,
+      "hasMore": false,
+      "ms": 61
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 60
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.refund_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 20,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 58
+    },
+    "week": {
+      "rows": 4,
+      "hasMore": false,
+      "ms": 64
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 62
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.reprint_before_refund_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1095,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1116,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.transactions",
+    "slots": [
+      "sales_trend.primary",
+      "store_ranking.primary",
+      "basket.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 5,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 64
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 67
+    },
+    "store_day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 65
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-aios-poslog-demo-4643",
+    "metric": "retail.void_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 16.666666666666664,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 62
+    },
+    "week": {
+      "rows": 7,
+      "hasMore": false,
+      "ms": 59
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 65
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "pharmacy.claim_rejection_rate",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary",
+      "refund_void.b"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1081,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1141,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "pharmacy.rx_margin_pct",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1088,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1130,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "pharmacy.rx_net_sales_total",
+    "slots": [
+      "sales_trend.primary",
+      "store_ranking.primary",
+      "category_sales.primary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": false,
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1090,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 92
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "NO_DATA"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "pharmacy.rx_revenue",
+    "slots": [
+      "sales_trend.primary",
+      "actual_vs_forecast.primary",
+      "store_ranking.primary"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1099,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1162,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "pharmacy.rx_sc_txn_count",
+    "slots": [
+      "sales_trend.primary",
+      "basket.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": false,
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1122,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1133,
+      "err": "tool_error: kg_get_evidence: kg_get_evidence: unknown_metric: metric pharmacy.rx_sc_txn_count has no evidence query"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "NO_EVIDENCE"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.avg_ticket",
+    "slots": [
+      "basket.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 67.5,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 72
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 117
+    },
+    "store_day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 69
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.cash_shortage_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1102,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1118,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.discount_rate",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 1.5985630893578806,
+    "day": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 78
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 78
+    },
+    "store_day": {
+      "rows": 47,
+      "hasMore": false,
+      "ms": 79
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.duplicate_refund_groups",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-07",
+    "day_value": 1,
+    "day": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 66
+    },
+    "week": {
+      "rows": 17,
+      "hasMore": false,
+      "ms": 56
+    },
+    "store_day": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 62
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.gross_margin_pct",
+    "slots": [
+      "gross_margin_trend.primary",
+      "store_ranking.secondary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 56.875,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 71
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 88
+    },
+    "store_day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 79
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 188,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.labor_cost_pct",
+    "slots": [
+      "labor_productivity.cost"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1102,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1139,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.labor_hours",
+    "slots": [
+      "labor_productivity.hours"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1088,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1118,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.manual_override_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 1,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 67
+    },
+    "week": {
+      "rows": 12,
+      "hasMore": false,
+      "ms": 59
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 62
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.net_sales",
+    "slots": [
+      "sales_trend.primary",
+      "actual_vs_forecast.primary",
+      "store_ranking.primary",
+      "category_sales.primary",
+      "labor_productivity.sales"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 135,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 76
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 110
+    },
+    "store_day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 72
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 904,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.net_sales_total",
+    "slots": [
+      "category_sales.primary"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 135,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 82
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 116
+    },
+    "store_day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 74
+    },
+    "category_90d": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 912,
+      "filter_ok": true
+    },
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.no_receipt_refund_pct",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-02",
+    "day_value": 100,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 64
+    },
+    "week": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 68
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 60
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.no_sale_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1096,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1118,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.override_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-08",
+    "day_value": 0,
+    "day": {
+      "rows": 6,
+      "hasMore": false,
+      "ms": 82
+    },
+    "week": {
+      "rows": 12,
+      "hasMore": false,
+      "ms": 67
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 73
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.overtime_hours",
+    "slots": [
+      "labor_productivity.hours"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1085,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1125,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.refund_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 1,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 55
+    },
+    "week": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 65
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 57
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.refund_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 15.625,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 58
+    },
+    "week": {
+      "rows": 5,
+      "hasMore": false,
+      "ms": 67
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 63
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.reprint_before_refund_count",
+    "slots": [
+      "refund_void.a"
+    ],
+    "enabled": false,
+    "inCatalog": true,
+    "has_data": "err metric_disabled",
+    "probe_day": "2026-12-12",
+    "day_value": null,
+    "day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1091,
+      "err": "metric_disabled"
+    },
+    "week": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 1137,
+      "err": "metric_disabled"
+    },
+    "store_day": {
+      "rows": 0,
+      "hasMore": false,
+      "ms": 0,
+      "err": "metric_disabled"
+    },
+    "category_90d": null,
+    "verdict": "OK (disabled: metric_disabled on every probe)"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.transactions",
+    "slots": [
+      "sales_trend.primary",
+      "store_ranking.primary",
+      "basket.a"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 2,
+    "day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 71
+    },
+    "week": {
+      "rows": 50,
+      "hasMore": true,
+      "ms": 77
+    },
+    "store_day": {
+      "rows": 3,
+      "hasMore": false,
+      "ms": 66
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  },
+  {
+    "project": "bp-pharmacy-demo-t-log-9d42",
+    "metric": "retail.void_rate",
+    "slots": [
+      "refund_void.b"
+    ],
+    "enabled": true,
+    "inCatalog": true,
+    "has_data": true,
+    "probe_day": "2026-12-09",
+    "day_value": 33.33333333333333,
+    "day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 59
+    },
+    "week": {
+      "rows": 8,
+      "hasMore": false,
+      "ms": 65
+    },
+    "store_day": {
+      "rows": 1,
+      "hasMore": false,
+      "ms": 58
+    },
+    "category_90d": null,
+    "verdict": "OK"
+  }
+]
