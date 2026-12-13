@@ -42,7 +42,7 @@
 | 3 | Task 5 | Needs Task 4 (`ResolvedSlot.drill`). Owns every i18n edit. |
 | 4 | Task 6 ∥ Task 7 | Separate files. Implementers run only their unit tests. The controller runs `npx tsc --noEmit` and `npm run build` once both have committed, because one checkout must not run concurrent builds and a half-finished sibling breaks `tsc`. |
 | 5 | Task 8 | Needs Tasks 6 and 7 committed. |
-| 6 | Task 9 (decision only), Task 10 (controller E2E) | |
+| 6 | Task 9 (backlog record), Task 10 (controller E2E) | |
 
 ---
 
@@ -314,7 +314,7 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
      - `dims = { ...(readStore && {location_id: readStore}), ...(dim && {[dim.name]: dim.value}) }`;
      - `dimsFilter = { ...(readStore && {location_id:[readStore]}), ...(dim && {[dim.name]:[dim.value]}) }`, or `undefined` when empty.
   9. A `ProviderError` with `code === "tool_error"` matching `/metric_disabled/` becomes an empty page (§7.2). Any other error sets `evidence: null`.
-- `link()` uses `drillHref` with `metric` and `dim` (§7.9). `readStore` and the store chips stay as today; see Task 9.
+- `link()` uses `drillHref` with `metric` and `dim` (§7.9). `readStore` and the store chips stay as today (§7.11 ruling (c), Task 9). `pinnedStore` becomes `restricted && !store ? readStore : null`: the "Showing store X only." note renders whenever a restricted viewer has no store picked, chips or not. This makes the difference from Home's all-stores total visible.
 
 - [ ] **Step 1: Write the failing tests.** Mock `resolvedLayoutFor`. Replace the test "any metric other than retail.refund_count is not found" with:
   - a metric not offered by any `on && allowed` widget → `NOT_FOUND`. Include the §7.4 case: a viewer typing an option of a widget that is not allowed for them (for example `labor_productivity` `on:false`) gets 404;
@@ -326,7 +326,8 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - the `h1` is `Source rows: <homeMetricName>`. Use a glossary-named pharmacy metric to prove no hard-coded title;
   - next/prev links keep `metric`, `dim` and `store`;
   - a restricted viewer with `store=FOREIGN` still reads only an own store (existing tests stay green);
-  - `retail.refund_count` with `evidence:true` still works (A3).
+  - `retail.refund_count` with `evidence:true` still works (A3);
+  - §7.11 ruling (c): a restricted viewer (`locationIds:["S1","S2"]`, options S1 and S2) with no `store` param gets a `getEvidence` call with `dims.location_id === "S1"`, the text `Showing store S1 only.` and both store chips.
 - [ ] **Step 2: Run.** `npx vitest run --project unit "src/app/(app)/home/transactions/"`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The view renders `model.title` in the `h1` and the caption, renders `model.notes` (period, store, group, and the `intel.txn.definition` note from §4.5), shows `intel.txn.emptyRows` for no rows, and shows `intel.txn.unavailable` when `unavailable` is true. Remove the `TXN_METRIC` re-export and its use in `params.ts`/`page.tsx`.
 - [ ] **Step 4: Run the tests (PASS).** The controller runs `tsc` and the build after Wave 4.
@@ -343,13 +344,10 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 - [ ] **Step 3: Delete the symbols.** Run `grep -rn "TXN_METRIC\|openRefunds\|intel.txn.title\"\|intel.txn.empty\"" src` and expect no hits. Then run `npx tsc --noEmit`, the full `npx vitest run --project unit`, and `npm run build`.
 - [ ] **Step 4: Commit.** `refactor(home): no metric names decide links`.
 
-### Task 9: §7.11 (all stores for a restricted viewer): deferred, decision recorded
+### Task 9: §7.11 ruling recorded (controller)
 
-DAAB cannot do this today. `GetEvidence` (`ennam.kg.go/internal/intel/engine/query.go`) rejects a `dims_filter`-restricted dim that `dims` does not name. The evidence SQL binds a scalar `:dim_location_id`. Some evidence (for example `retail.net_sales`) has no `location_id` column, so a post-filter cannot guard the result. Binding `NULL` would leak other stores' rows (A2).
-
-**Default (unless team-lead decides otherwise):** keep today's behaviour. A restricted viewer without a chosen store reads `options[0]`, and the store chips let them switch.
-- [ ] **Step 1:** Controller writes Serena backlog `backlog/go-evidence-multi-store-scope` with the constraint above and option (a): DAAB scopes the entity CTEs by the location list in `bindEntities`. That function is shared with the runner, so the blast radius is high and it needs its own spec.
-- [ ] **Step 2:** Add a note to `page.tsx`: "Spec §7.11 is deferred; see backlog go-evidence-multi-store-scope." Add a test that pins it: a restricted viewer with two stores and no `store` param results in a `getEvidence` call with `dims.location_id === "S1"` (options[0]) and store chips rendered, AND the visible pinned-store note (`intel.txn.pinned`, naming S1) renders, so the user sees the list is one store while Home summed all their stores (controller ruling on spec §7.11).
+Team-lead ruled option (c) on 2026-12-13, and the spec §7.11 amendment follows. A store-limited viewer with no store picked keeps today's single-store read: `options[0]`, else the first of their own stores. The page says which store it shows (Task 7). DAAB cannot read several stores in one call today. `GetEvidence` (`ennam.kg.go/internal/intel/engine/query.go`) rejects a dim restricted by `dims_filter` unless `dims` names it. The evidence SQL binds a scalar `:dim_location_id`. Some evidence (for example `retail.net_sales`) has no `location_id` column, so binding `NULL` would leak other stores' rows (A2).
+- [ ] **Step 1:** Write the Serena backlog item `backlog/go-evidence-multi-store-scope`. It holds the constraint above and the follow-up option (a): DAAB scopes the entity CTEs by the location list in `bindEntities`. That function is shared with the runner, so the blast radius is high and option (a) needs its own spec.
 
 ### Task 10: Release check and E2E (controller)
 
