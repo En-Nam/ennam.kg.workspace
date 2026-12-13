@@ -171,7 +171,7 @@ All new UI strings vi/en/zh. Pack nouns and glossary are en/vi (zh falls back to
 - Pack: schemas, merges, content tests (slot table, glossary terms — add en/vi terms for transactions, avg_ticket,
   refund_count, post_void_count, labor_hours, rx_net_sales_total, rx_sc_txn_count, pinned events table incl. money ratios absent),
   fallback with no files; older-LAAM compatibility (unknown laam files ignored).
-- Resolution: 5 layers per field, stale metric fallback, order rule, null-project rows never carry slots, reset.
+- Resolution: 4 layers per field (pack, org P, user null, user P), stale metric fallback, order rule, null-project rows never carry slots, reset.
 - Storage: NULLS NOT DISTINCT uniqueness; FKs cascade; migration copies homeWidgets.
 - Permissions: member/viewer cannot write org rows; projectId/slot validation; viewer gets no cashier data.
 - Widgets: pharmacy option renders with label/format by unit; percent behaviour by unit; refund drill links only for
