@@ -164,7 +164,9 @@ NULLS NOT DISTINCT (userId and audience are nullable).
   (sparse); "Reset organization default" deletes it. My-layout mode resolves pack → org → user and writes only the
   caller's user row. Everyone: "Reset to default" (deletes their row for that project).
 - Sparse writes are an atomic **deep** merge (read-modify-write in one transaction with the row locked, or a
-  recursive jsonb merge); `jsonb ||` alone is shallow and not enough.
+  recursive jsonb merge); `jsonb ||` alone is shallow and not enough. The first write must not race on the
+  unique key: `INSERT … ON CONFLICT DO NOTHING`, then `SELECT … FOR UPDATE`, then `UPDATE` (or one upsert whose
+  `DO UPDATE` does the recursive merge).
 - Writes (server actions): user rows by the user; org rows only by owner/admin (session role) of an active org
   (`isOrgActive`); `projectId` must belong to the caller's org and scope; slot values must be in that project's
   filtered options; else reject.
