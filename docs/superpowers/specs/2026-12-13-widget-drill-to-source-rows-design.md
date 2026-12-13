@@ -1,6 +1,6 @@
 # Thiết kế: bấm từ widget Home xuống dòng gốc, cho mọi ngành (card #9, mục 6)
 
-Ngày: 2026-12-13. Trạng thái: bản nháp v1 (chờ Opus review và owner duyệt).
+Ngày: 2026-12-13. Trạng thái: v2 sau Opus review (§7 ràng buộc, ghi đè §4 khi mâu thuẫn). Owner đã duyệt hướng làm.
 Repos: ennam.kg.go (DAAB), LAAM. Nhánh `task/improve_by_feedback_19112026`.
 
 ## 1. Mục đích và lý do
@@ -100,3 +100,25 @@ Margin %, void rate…: trang hiện đúng những gì truy vấn evidence củ
 - Hình dạng vùng bấm trên biểu đồ đường: điểm, cột trong suốt, hay band theo ngày. Yêu cầu bắt buộc: dùng được bằng bàn phím và có `aria-label`.
 - Cách đặt tên i18n key mới.
 - Khi khung hiện tại đã có dữ liệu thì chỉ dùng thêm `numerator`/`sample_size`; không cần thêm truy vấn mới.
+
+## 7. Quyết định sau Opus review (v2, ràng buộc)
+
+1. **Bốn chỗ phải mang theo cờ `evidence`** (C1), thiếu một chỗ là mất link Refunds (A3):
+   - schema zod `listOut` của DAAB cùng phần map trong `provider/daab.ts`;
+   - `scopeProvider.listMetrics` trong `provider/scoped.ts`;
+   - `sanitize` trong `catalog.ts`;
+   - `catalogFor` / `SlotCatalog`.
+
+   Bắt buộc có một test đi trọn đường: payload DAAB thô → daab → scoped → catalogFor → slot có `drill: true`.
+2. **Evidence trả `metric_disabled`** (C2: catalog bật nhưng kỳ được bấm chưa có trường) thì trang hiện trạng thái "không có dòng nào trong kỳ này", không hiện lỗi. Thêm trường hợp này vào ma trận nguồn.
+3. **`drill = false` chỉ khi catalog là `null`** (lỗi hoặc hết thời gian, I1). Dùng FALLBACK_CATALOG vì pack không khai báo slot **không** làm tắt link. Khi đó cờ lấy từ catalog thật như mọi slot khác.
+4. **Trang chỉ nhận metric là một lựa chọn của widget `allowed` cho persona người xem** (I2). Dùng cùng `resolvedLayoutFor`, mode user, tập hợp `options` của các widget `on`/`allowed`. Ngoài ra metric phải có catalog `enabled` và `evidence: true`. Không thoả thì 404. Test bắt buộc: viewer gõ URL một metric ngoài widget của mình (ví dụ một chỉ số theo nhân viên) thì nhận 404.
+5. **Actual vs forecast: điểm Actual chỉ có link khi đã chọn một cửa hàng** (I3). Lý do: đường actual chỉ gồm các cửa hàng có forecast.
+6. **Nhóm "Other" của Sales by category không có link** (I4). Tham số `dim` có giá trị rỗng thì 404.
+7. **Nguồn landed: chỉ sửa SQL** (I5). Không thêm cờ theo loại nguồn. Ma trận nguồn (§5) chạy trước khi code. Chỉ số nào lỗi trên T-log hoặc POSLog thì sửa truy vấn evidence trong pack (bump pack version, cập nhật pin). Nếu không sửa được thì bỏ chỉ số đó khỏi `options` trong `dashboard.yaml` của pack. Không để link chết.
+8. **Kỳ của một điểm là khối `[b.start, b.start + blockDays)`**, giống `refundBars` hiện tại (M1). Điểm của kỳ trước (đường nét đứt) không có link.
+9. **`link()` của trang mang theo `metric` và `dim`** khi phân trang và đổi cửa hàng (M2). Key aria `openRefunds` thay bằng một key chung có tên chỉ số.
+10. **Trang dùng `catalogFor`** (cache 5 phút). Nếu `listMetrics` lỗi hoặc hết thời gian, trang hiện trạng thái "tạm không tải được", không 404 (M3).
+11. **Người bị giới hạn cửa hàng mà chưa chọn cửa hàng** (M4): trang đọc **tất cả** cửa hàng của họ (`dimsFilter` dạng danh sách), khớp với con số Home đang cộng. Trước đây chỉ đọc `options[0]`; giờ sửa luôn.
+12. **Test nội dung pack:** mọi metric có evidence và có dim `category` thì file evidence phải tham chiếu `:dim_category`. Áp dụng tương tự cho mọi dim mà slot có thể dùng để lọc (I4/Confirmed).
+13. `pharmacy.rx_sc_txn_count` không có evidence, nên không có link; đúng như thiết kế.
