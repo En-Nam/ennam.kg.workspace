@@ -22,7 +22,7 @@
 - Viewers keep today's access; no new permission (§4.4). The back link keeps `range`, `store` and `heatmap`.
 - Release order: DAAB before LAAM (§4.2). The packs stay at **0.8.0**, which is untagged (`git tag -l 'v0.8*'` is empty) and unpublished. Any evidence SQL fix lands in 0.8.0 with a CHANGELOG line, so no crosswalk or Go pin changes. If 0.8.0 gets tagged before Task 2 lands, bump to 0.8.1 instead and update every `canonical: pack@ver` crosswalk pin and Go test pin (memory `pack-version-bump-crosswalk-pin`).
 - New UI strings get vi/en/zh entries in `src/i18n/dictionaries/intel.ts`. All dictionary edits happen in Task 5 only (it is a shared file).
-- Tests: LAAM `npx vitest run --project unit <paths>`. Go DB tests need `KG_TEST_DATABASE_URL` pointing at the dev DB on **:5433**. A skipped DB test reports as package PASS, so check `-v` output for `--- PASS`. Narrow `-run` so landed tests do not reset the `landed_ai` password. Pack-reading Go tests need `PACKS_DIR=<abs path>/ennam.kg.packs`.
+- Tests: LAAM `npx vitest run --project unit <paths>`. Go DB tests need both `KG_TEST_DATABASE_URL` and `KG_TEST_DSN` set to the dev DB on **:5433**; store tests read the first and handler tests the second, and either defaults to :5432. A skipped DB test reports as package PASS, so check `-v` output for `--- PASS`. Narrow `-run` so landed tests do not reset the `landed_ai` password. Pack-reading Go tests need `PACKS_DIR=<abs path>/ennam.kg.packs`.
 - Git: always commit with a pathspec: `git -C <repo> add <paths> && git -C <repo> commit -m "…" -- <paths>`, because other agents may have files staged. Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Own paths only. Never `git stash`, `checkout` or `reset`. Only the controller runs integration tests and E2E, one runner at a time. Run `npm run build` before reporting any task that touches client components, except during Tasks 6 and 7 (see the Wave 4 row).
 
 ## Review Focus
@@ -57,6 +57,8 @@
 
 Do not use the `mcp__daab__*` tools for this; the agent-session bridge may point at another project. The script goes through LAAM's own provider for each business project.
 
+The script uses **system scope**, which sees all stores, and it only reads; the system connector is the only identity that writes. It therefore does not exercise the store-limited path. Task 7's tests and the Task 10 E2E prove that path.
+
 - [ ] **Step 1: Write `scripts/drill-matrix.ts`**, following the guard pattern of `scripts/seed-intel-demo.ts`: `import "dotenv/config"` first, then dynamic imports of `@/db`, the `businessProjects` schema, `providerForProject`, `loadPacksStable`/`packsDir` and `withTimeout`/`SOURCE_TIMEOUT_MS`. For each bp id in argv:
   1. Load the bp row and build `providerForProject(bp, { mode: "system" })`. Print `bp.daabProjectId` so the full DAAB id is on record; the T-log id `48bd45cc…` is truncated in the brief.
   2. Call `listMetrics()` to get `asOf`, `packs` and the catalog. Load the pack via `loadPacksStable(packsDir(), packs.map(p => p.key))`. Collect every default and option key of `pack.dashboard` for every widget (`sales_trend`, `gross_margin_trend`, `actual_vs_forecast`, `store_ranking`, `refund_void`, `basket`, `category_sales`, `labor_productivity`; `drillableOptionKeys` makes all of them reachable on the page), deduplicated by key and tagged with every `widget.slot` that offers it.
@@ -84,7 +86,9 @@ Do not use the `mcp__daab__*` tools for this; the agent-session bridge may point
 
 **Interfaces:**
 - Produces: in the JSON for each `kg_list_metrics.metrics[]` entry, `"evidence": bool` and `"has_data": bool`, with no `omitempty`.
-- Produces: `func (s *Store) MetricKeysWithData(ctx context.Context, projectID string, since time.Time) (map[string]bool, error)`. This is one query, `SELECT DISTINCT metric_key FROM metric_value WHERE project_id = $1 AND period_date >= $2` (index `metric_value_lookup`).
+- Produces: `func (s *Store) MetricKeysWithData(ctx context.Context, projectID string, keys []string, since time.Time) (map[string]bool, error)`. It is one query that probes each key through index `metric_value_lookup (project_id, metric_key, period_date)`:
+  `SELECT k FROM unnest($2::text[]) k WHERE EXISTS (SELECT 1 FROM metric_value WHERE project_id = $1 AND metric_key = k AND period_date >= $3)`.
+  Pass `keys` as `pq.Array(keys)`, the catalog's `cat.MetricKeys()`.
 
 Before editing, run `spectex_get_blast_radius` on `ListMetrics` and `CatalogMetric`.
 
@@ -94,13 +98,18 @@ Before editing, run `spectex_get_blast_radius` on `ListMetrics` and `CatalogMetr
     - `base.order_total` has an evidence file and a row at `2026-07-21`, so `Evidence == true` and `HasData == true`.
     - The other base metric gets `delete(e.reg.Packs["base"].Evidence, key)` (or the fixture's metric without evidence) and only a row at `2026-03-01`, outside the 90 days, so `Evidence == false` and `HasData == false`.
     - After `SetMappingStatus(..., "order", intel.MappingBroken)`, `base.order_total` has `Evidence == false` because it is not enabled.
-- [ ] **Step 2: Run and see them fail.** `cd ennam.kg.go && KG_TEST_DATABASE_URL=<:5433 DSN> go test ./internal/intel/engine/ -run 'TestCatalogMetricJSON|TestQuery_ListMetrics' -v`. Expected: compile failure (unknown fields).
+  - `TestQuery_ListMetricsHasDataFailsOpenWhenEmpty` (I2): a project with no `metric_value` rows at all has `HasData == true` for every metric.
+  - Registry isolation (M5): each test builds its own env (`newEnv(t)`) and mutates only that env's registry. If the env shares a cached pack registry with other tests, deep-copy the pack before deleting an evidence entry, or restore it in `t.Cleanup`. Never mutate a shared registry.
+- [ ] **Step 2: Run and see them fail.** `cd ennam.kg.go && KG_TEST_DATABASE_URL=<:5433 DSN> KG_TEST_DSN=<:5433 DSN> go test ./internal/intel/engine/ -run 'TestCatalogMetricJSON|TestQuery_ListMetrics' -v`. Expected: compile failure (unknown fields).
 - [ ] **Step 3: Implement.**
   - Add `Evidence bool \`json:"evidence"\`` and `HasData bool \`json:"has_data"\`` to `CatalogMetric`.
   - In `ListMetrics`, set `Evidence = cat.Evidence[k] != nil && avail[k].Enabled`.
-  - Make one `MetricKeysWithData(ctx, projectID, ps.asOf.AddDate(0, 0, -89))` call per request.
-  - If that query errors, log at warn level and set `HasData = true` for all metrics (fail open, matching the missing-field meaning).
-- [ ] **Step 4: Run the tests.** Same command; expect `--- PASS` for each. Also run `go test ./internal/handler/ -run IntelMetrics -v` and `go vet ./internal/intel/...`.
+  - Make one `MetricKeysWithData` call per request with `since = ps.asOf.AddDate(0, 0, -89)`, under its own `context.WithTimeout(ctx, 500*time.Millisecond)`.
+  - Fail open, setting `HasData = true` for every metric (the same meaning as a missing field), when any of these holds:
+    - the query errors or times out (log at warn level);
+    - `ps.asOf.IsZero()` (skip the query);
+    - the result map is empty, because the project has no `metric_value` rows at all yet (I2).
+- [ ] **Step 4: Run the tests.** Same command; expect `--- PASS` for each. Also run `KG_TEST_DATABASE_URL=<:5433 DSN> KG_TEST_DSN=<:5433 DSN> go test ./internal/handler/ -run IntelMetrics -v` and `go vet ./internal/intel/...`.
 - [ ] **Step 5: Check spec §7.12.** It is already covered by `TestEvidenceReferencesEveryMetricDim`. Run `PACKS_DIR=$(cd ../ennam.kg.packs && pwd) go test ./internal/intel/ -run TestEvidenceReferencesEveryMetricDim -v` and expect `--- PASS` (not SKIP). If `internal/bridge/schema.go` documents the `kg_list_metrics` output fields, add the two new fields there.
 - [ ] **Step 6: Commit.** `git -C ennam.kg.go commit -m "feat(intel): kg_list_metrics evidence and has_data flags" -- <the files above>`.
 
@@ -124,7 +133,8 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - Do not add per-source-mode flags in Go (§7.7).
   - If a fix is impossible, remove the option from `dashboard.yaml`. Keep its default valid, so that LAAM `packs-content.test.ts` passes.
 - [ ] **Step 3: Verify.**
-  - First check how the local kg-server loads packs: a volume mount of the working tree, a baked image, or packregistry (`docker compose config kg-server`, its `PACKS_DIR`). Make it serve the edited working tree, then restart it.
+  - Wait until Task 1 has committed, or run a kg-server image built from `ennam.kg.go` HEAD, so the re-run matrix reads the new catalog flags.
+  - Check how the local kg-server loads packs: a volume mount of the working tree, a baked image, or packregistry (`docker compose config kg-server`, its `PACKS_DIR`). Make it serve the edited working tree, then restart it.
   - Re-run the Task 0 command. Every former `FIX_SQL` row must now be `OK`. Commit the regenerated matrix files.
   - Run `PACKS_DIR=… go test ./internal/intel/ -run 'TestEvidenceReferencesEveryMetricDim|TestChangedEvidenceSelectsImpact|TestExceptionReportEvidenceColumns' -v` and expect `--- PASS`.
   - Run `npx vitest run --project unit src/lib/intel/pack/packs-content.test.ts` in LAAM.
@@ -154,7 +164,7 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 ### Task 4: Resolver — `drill`, `has_data`, drillable keys, catalog on the layout
 
 **Files:**
-- Modify: `LAAM/src/lib/intel/home/dashboard/resolve.ts`, `layout-for-project.ts`
+- Modify: `LAAM/src/lib/intel/home/dashboard/resolve.ts`, `layout-for-project.ts`, `LAAM/src/lib/intel/home/load.ts` (the `.catch` fallback at ~line 256 must return `catalog: null` too, so the type stays whole)
 - Test: `resolve.test.ts`, `layout-for-project.test.ts`, `settings-model.test.ts`, and new `LAAM/src/lib/intel/home/dashboard/drill-chain.test.ts`
 
 **Interfaces:**
@@ -162,7 +172,10 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 - Produces:
   - `ResolvedSlot` gains `drill: boolean`. It is `catalog !== null && metric !== null && item?.enabled === true && item.evidence === true`.
   - In `fitting`, an option's `enabled` becomes `item.enabled && item.hasData !== false`. Settings then greys it with the existing `settings.homeDash.noData` string, and `parsePatch` refuses it unless it is the current value. No Settings code changes.
-  - Fallback when no candidate matches: `keys.has(fb.default) ? fb.default : (options.find(o => o.enabled) ?? options[0])?.key ?? null`.
+  - Never auto-pick a no-data metric (I3).
+    - The pack default candidate (`cat.default`, and `fb.default` in the zero-options branch) is taken only if its option is `enabled`.
+    - Org and user candidates keep today's rule (any fitting option), so a saved choice survives.
+    - If no candidate matches: `(options.find(o => o.key === fb.default && o.enabled) ?? options.find(o => o.enabled) ?? options[0])?.key ?? null`.
   - `export function drillableOptionKeys(d: ResolvedDashboard): Set<string>` returns every option key of every slot of widgets with `on && allowed` (§7.4).
   - `resolvedLayoutFor(...)` also returns `catalog: MetricCatalogItem[] | null` (the raced catalog; `null` means failed or timed out).
 
@@ -178,7 +191,9 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - resolve, `has_data`:
     - an option with `hasData:false` has `enabled:false`;
     - a user-saved metric with `hasData:false` stays the slot's `metric`;
-    - when `fb.default` is absent and `options[0]` has no data, the fallback picks the first enabled option.
+    - when `fb.default` is absent and `options[0]` has no data, the fallback picks the first enabled option;
+    - a pack whose `default` has `hasData:false`, with no org or user choice, resolves to `fb.default` when that is enabled, else to the first enabled option, never to the no-data default;
+    - `fb.default` present but `hasData:false` → the first enabled option.
   - resolve: `drillableOptionKeys` excludes options of a widget with `on:false` and of a widget with `allowed:false`.
   - settings-model: `parsePatch` returns `null` for a `hasData:false` option that is not current, and accepts it when it is current.
   - layout-for-project: `catalog` is `null` on catalog timeout and the items on success.
@@ -224,14 +239,13 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
     - `RefundBarDto` becomes `{ label; count; rate; href: string|null; openLabel: string|null; rateHref: string|null; rateLabel: string|null }`;
     - `BasketDto.points[]` gains `txHref, txLabel, ticketHref, ticketLabel` (all `string|null`);
     - `TXN_METRIC` is no longer imported in `dto.ts`.
-- Produces these i18n keys. Delete `intel.dash.chart.openRefunds`, `intel.txn.title` and `intel.txn.empty` once Tasks 6 and 7 stop using them (in Task 8; until then keep them).
+- Produces these i18n keys. Keep the existing `intel.txn.pinned` ("Showing store {store} only.") as the store note; no new store key. Delete `intel.dash.chart.openRefunds`, `intel.txn.title` and `intel.txn.empty` (never `intel.txn.pinned`) once Tasks 6 and 7 stop using them (in Task 8; until then keep them).
   | key | vi | en | zh |
   |---|---|---|---|
   | `intel.dash.chart.openRows` | `Xem dòng gốc: {metric} · {period}` | `View source rows: {metric} · {period}` | `查看明细：{metric} · {period}` |
   | `intel.txn.titleFor` | `Dòng gốc: {metric}` | `Source rows: {metric}` | `明细：{metric}` |
   | `intel.txn.emptyRows` | `Không có dòng nào trong kỳ này.` | `No rows in this period.` | `此期间没有记录。` |
   | `intel.txn.group` | `Nhóm: {value}` | `Group: {value}` | `分组：{value}` |
-  | `intel.txn.storeNote` | `Cửa hàng: {store}` | `Store: {store}` | `门店：{store}` |
   | `intel.txn.definition` | `Các dòng tạo nên con số này theo định nghĩa của gói dữ liệu.` | `The rows behind this number, as the data pack defines it.` | `按数据包定义，构成此数字的记录。` |
   | `intel.txn.unavailable` | `Tạm thời không tải được danh sách. Vui lòng thử lại sau.` | `The list is temporarily unavailable. Please try again later.` | `列表暂时无法加载，请稍后重试。` |
 
@@ -255,12 +269,16 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 ### Task 6: Charts and widgets render the links (parallel with Task 7)
 
 **Files:**
-- Modify: `LAAM/src/components/intel/home/dashboard/chartKit.tsx`, `TrendLine.tsx`, `RefundVoid.tsx`, `Basket.tsx`, `ActualVsForecast.tsx`, `CategorySales.tsx`, `widgets.server.tsx`
-- Test: `dashboard.test.tsx`, `slots.test.tsx`, `characterise.test.tsx` (unchanged queries)
+- Modify: `LAAM/src/components/intel/home/dashboard/chartKit.tsx`, `TrendLine.tsx`, `RefundVoid.tsx`, `Basket.tsx`, `ActualVsForecast.tsx`, `CategorySales.tsx`, `widgets.server.tsx`; `LAAM/src/lib/intel/home/dashboard/build.ts` (`TrendResult`) and `forecast.ts` (`ForecastPoint`)
+- Test: `dashboard.test.tsx`, `slots.test.tsx`, `characterise.test.tsx` (unchanged queries), `build.test.ts`, `forecast.test.ts`
 
 **Interfaces:**
 - Consumes: Task 5's `periodLinker`, `categoryLinks`, DTO fields, and `intel.dash.chart.openRows`.
-- Produces: `TrendDto.points[]` (`TrendLine.tsx`) and `ForecastDto.points[]` (`ActualVsForecast.tsx`) gain `href: string|null; openLabel: string|null`, filled in `widgets.server.tsx` from `periodLinker`.
+- Produces: an explicit period start on every linkable point (I4).
+  - `TrendResult` `ok.points[i]` gains `start: string`. Index `i` maps to block `i` of `blocks(cur, range.current, range.blockDays)` (`build.ts:115`). Blocks are aligned to `w.to`: `start = addDays(w.to, -blockDays * (count - i))`, where `count = floor(days / blockDays)`. So `start = now[i].start`, the link window is `[start, start + blockDays)`, and the last block's end equals `range.current.to`. The prior value at the same index never links.
+  - `ForecastPoint` gains `start: string` equal to its `day` (actual points are always daily, `blockDays` 1).
+  - Links are built from `start`, never by parsing `label`.
+- Produces: `TrendDto.points[]` (`TrendLine.tsx`) and `ForecastDto.points[]` (`ActualVsForecast.tsx`) gain `href: string|null; openLabel: string|null`, filled in `widgets.server.tsx` from `periodLinker(start)`.
 - Produces, in `chartKit.tsx`:
   - `LinkBar(props: { x?, y?, width?, height?, href: string|null, label: string|null, fill: string })`, moved from `RefundVoid`;
   - `LinkDot(props: { cx?, cy?, href: string|null, label: string|null, stroke: string })`. It renders nothing when `href` is null. Otherwise it renders `<a href aria-label={label}>` wrapping a transparent `r=8` hit circle and a visible `r=2.5` dot. It is keyboard-focusable and needs no JS.
@@ -276,7 +294,8 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - Refunds with `a.drill=false, b.drill=true`: only the dots link;
   - Actual vs forecast with `store=null`: no links;
   - a prior-period point never links;
-  - a 90d range links 7-day blocks;
+  - a 90d range links 7-day blocks; in `build.test.ts`, `trendSeries` on a 90d range has `points[0].start === addDays(range.current.to, -7 * 12)` and the last `start + 7 === range.current.to`;
+  - in `forecast.test.ts`, every point's `start` equals its `day`;
   - Category "Other" has no link;
   - a pharmacy option such as `pharmacy.rx_revenue` with `drill:true` links. This proves A1: behaviour follows the flag, not the key.
 - [ ] **Step 2: Run.** `npx vitest run --project unit src/components/intel/home/dashboard/`. Expected: FAIL.
@@ -305,7 +324,10 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 - Page order:
   1. Run `auth`, `windowParams` and `dimParam` (`"bad"` → 404).
   2. Resolve the project context as today, then the user-scoped provider.
-  3. Call `resolvedLayoutFor({ ctx, provider, mode: "user" })`.
+  3. Call `resolvedLayoutFor({ ctx, provider, mode: "user", deps: { latestRunRef: async () => runRef } })`. The page already read `runRef` (`latestSucceededRun` → `runRefOf`).
+     - Leave `sections` out. `resolvedLayoutFor` then derives it from that run's pack as `runRef ? personaConfig(pack.roles, ctx.persona).sections : []`, the same persona rule as Home.
+     - Never pass `sections: []` while a run exists: that hides persona-gated widgets, so their options would 404.
+     - Add a test: with a run whose persona includes `predictions`, an `actual_vs_forecast` option is accepted.
   4. If the metric is not in `drillableOptionKeys`, 404.
   5. If `catalog === null`, render with `unavailable: true` and make no evidence call (§7.10).
   6. If the item is missing, not `enabled`, or `evidence !== true`, 404.
@@ -329,14 +351,14 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - `retail.refund_count` with `evidence:true` still works (A3);
   - §7.11 ruling (c): a restricted viewer (`locationIds:["S1","S2"]`, options S1 and S2) with no `store` param gets a `getEvidence` call with `dims.location_id === "S1"`, the text `Showing store S1 only.` and both store chips.
 - [ ] **Step 2: Run.** `npx vitest run --project unit "src/app/(app)/home/transactions/"`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The view renders `model.title` in the `h1` and the caption, renders `model.notes` (period, store, group, and the `intel.txn.definition` note from §4.5), shows `intel.txn.emptyRows` for no rows, and shows `intel.txn.unavailable` when `unavailable` is true. Remove the `TXN_METRIC` re-export and its use in `params.ts`/`page.tsx`.
+- [ ] **Step 3: Implement.** The view renders `model.title` in the `h1` and the caption, renders `model.notes` (period, group, and the `intel.txn.definition` note from §4.5; the store note stays the existing `pinnedStore` line with `intel.txn.pinned`), shows `intel.txn.emptyRows` for no rows, and shows `intel.txn.unavailable` when `unavailable` is true. Remove the `TXN_METRIC` re-export and its use in `params.ts`/`page.tsx`.
 - [ ] **Step 4: Run the tests (PASS).** The controller runs `tsc` and the build after Wave 4.
 - [ ] **Step 5: Commit.** `feat(home): source rows page for any metric with evidence`.
 
 ### Task 8: A1 guard and cleanup
 
 **Files:**
-- Modify: `LAAM/src/lib/intel/home/dashboard/metrics.ts` (delete `TXN_METRIC`), `LAAM/src/i18n/dictionaries/intel.ts` (delete `intel.dash.chart.openRefunds`, `intel.txn.title`, `intel.txn.empty` if unused)
+- Modify: `LAAM/src/lib/intel/home/dashboard/metrics.ts` (delete `TXN_METRIC`), `LAAM/src/i18n/dictionaries/intel.ts` (delete `intel.dash.chart.openRefunds`, `intel.txn.title`, `intel.txn.empty` if unused; keep `intel.txn.pinned`)
 - Create: `LAAM/src/components/intel/home/dashboard/no-metric-keys.test.ts`
 
 - [ ] **Step 1: Write the test** (spec §5 source-read). It reads every non-test `.ts`/`.tsx` under `src/components/intel/home/dashboard/` and `src/app/(app)/home/transactions/`. It asserts that none contains `TXN_METRIC`, and none contains a quoted metric-key literal matching `/["'`](retail|pharmacy)\.[a-z_]+["'`]/`. If the test finds such a literal today, list it. A literal used only for display may be allowed only after the reviewer agrees, and only via an explicit allowlist entry with a reason.
