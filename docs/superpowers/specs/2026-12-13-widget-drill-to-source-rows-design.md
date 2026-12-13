@@ -122,3 +122,8 @@ Margin %, void rate…: trang hiện đúng những gì truy vấn evidence củ
 11. **Người bị giới hạn cửa hàng mà chưa chọn cửa hàng** (M4): trang đọc **tất cả** cửa hàng của họ (`dimsFilter` dạng danh sách), khớp với con số Home đang cộng. Trước đây chỉ đọc `options[0]`; giờ sửa luôn.
 12. **Test nội dung pack:** mọi metric có evidence và có dim `category` thì file evidence phải tham chiếu `:dim_category`. Áp dụng tương tự cho mọi dim mà slot có thể dùng để lọc (I4/Confirmed).
 13. `pharmacy.rx_sc_txn_count` không có evidence, nên không có link; đúng như thiết kế.
+14. **Lựa chọn "Data shown" không có dữ liệu** (phát hiện khi E2E T-log, 2026-12-13). Trên dự án T-log, `pharmacy.rx_net_sales_total` và `rx_sc_*` được catalog đánh dấu `enabled` vì các trường đã map. Nhưng dữ liệu không có dòng nào `is_rx = true`, nên chọn các chỉ số này thì widget luôn hiện "No data".
+   - DAAB thêm `has_data` vào `CatalogMetric`: `true` khi dự án có ít nhất một `metric_value` của metric đó trong 90 ngày gần nhất. Dùng một truy vấn gộp cho mọi metric trên mỗi lần gọi `ListMetrics`, không truy vấn từng metric.
+   - LAAM đi cùng 4 lớp như cờ `evidence` (mục 1). Settings coi `has_data === false` giống `enabled === false`: lựa chọn bị làm mờ, ghi "chưa có dữ liệu trong dự án này", server từ chối lưu (trừ khi đó là metric đang chọn). Resolver không tự chọn metric này làm mặc định thay thế.
+   - Thiếu trường (DAAB cũ) thì coi là `true`, để không làm mờ nhầm mọi thứ.
+   - Kiểm: trên T-log các lựa chọn Rx bị làm mờ; trên NRF POSLog không lựa chọn nào bị làm mờ sai.
