@@ -349,7 +349,7 @@ DAAB cannot do this today. `GetEvidence` (`ennam.kg.go/internal/intel/engine/que
 
 **Default (unless team-lead decides otherwise):** keep today's behaviour. A restricted viewer without a chosen store reads `options[0]`, and the store chips let them switch.
 - [ ] **Step 1:** Controller writes Serena backlog `backlog/go-evidence-multi-store-scope` with the constraint above and option (a): DAAB scopes the entity CTEs by the location list in `bindEntities`. That function is shared with the runner, so the blast radius is high and it needs its own spec.
-- [ ] **Step 2:** Add a note to `page.tsx`: "Spec §7.11 is deferred; see backlog go-evidence-multi-store-scope." Add a test that pins it: a restricted viewer with two stores and no `store` param results in a `getEvidence` call with `dims.location_id === "S1"` (options[0]) and store chips rendered.
+- [ ] **Step 2:** Add a note to `page.tsx`: "Spec §7.11 is deferred; see backlog go-evidence-multi-store-scope." Add a test that pins it: a restricted viewer with two stores and no `store` param results in a `getEvidence` call with `dims.location_id === "S1"` (options[0]) and store chips rendered, AND the visible pinned-store note (`intel.txn.pinned`, naming S1) renders, so the user sees the list is one store while Home summed all their stores (controller ruling on spec §7.11).
 
 ### Task 10: Release check and E2E (controller)
 
