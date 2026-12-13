@@ -127,3 +127,4 @@ Margin %, void rate…: trang hiện đúng những gì truy vấn evidence củ
    - LAAM đi cùng 4 lớp như cờ `evidence` (mục 1). Settings coi `has_data === false` giống `enabled === false`: lựa chọn bị làm mờ, ghi "chưa có dữ liệu trong dự án này", server từ chối lưu (trừ khi đó là metric đang chọn). Resolver không tự chọn metric này làm mặc định thay thế.
    - Thiếu trường (DAAB cũ) thì coi là `true`, để không làm mờ nhầm mọi thứ.
    - Kiểm: trên T-log các lựa chọn Rx bị làm mờ; trên NRF POSLog không lựa chọn nào bị làm mờ sai.
+15. **Nhãn aria của ô Refunds mặc định** (ruling 2026-12-13, sửa lại §7.9): ô `refund_void.a` khi `isDefault` giữ key `openRefunds` ("View refund transactions: …"), theo cùng cách `labelOf` xử lý tiêu đề, để snapshot step-0 giữ nguyên từng byte. Mọi link khác dùng key chung `openRows` kèm tên chỉ số. Không có tên metric nào bị ghi cứng; điều kiện chỉ là `isDefault`.
