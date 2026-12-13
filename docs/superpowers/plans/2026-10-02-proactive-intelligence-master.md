@@ -325,7 +325,7 @@ export type DimsFilter = Record<string, string[]>;
 export interface MetricPoint { period: string; dims: Record<string,string>; value: number|null; numerator: number|null; denominator: number|null; sampleSize: number }
 export interface MetricSeries { metricKey: string; unit: string; aggregation: 'additive'|'ratio'|'snapshot'; points: MetricPoint[]; versionsInSeries: number[] }
 export interface DataStatusItem { subject: string; status: 'current'|'delayed'|'incomplete'|'stale'|'blocked'; lastSuccessAt: string|null; issues: {code:string;message:string}[] }
-export interface MetricCatalogItem { key: string; unit: string; aggregation: 'additive'|'ratio'|'snapshot'; grain: 'day'|'month'; dims: string[]; requires: string[]; enabled: boolean; disabledReason: string|null }
+export interface MetricCatalogItem { key: string; unit: string; aggregation: 'additive'|'ratio'|'snapshot'; grain: 'day'|'month'; dims: string[]; requires: string[]; enabled: boolean; disabledReason: string|null; evidence?: boolean; hasData?: boolean }
 export interface EvidencePage { columns: string[]; rows: unknown[][]; hasMore: boolean; sourceMode: 'live'|'file'|'landed' }
 export interface MetricsProvider {
   listMetrics(): Promise<{ asOf: string; packs: {key:string;version:string}[]; metrics: MetricCatalogItem[] }>;
