@@ -23,7 +23,7 @@
 - Release order: DAAB before LAAM (§4.2). The packs stay at **0.8.0**, which is untagged (`git tag -l 'v0.8*'` is empty) and unpublished. Any evidence SQL fix lands in 0.8.0 with a CHANGELOG line, so no crosswalk or Go pin changes. If 0.8.0 gets tagged before Task 2 lands, bump to 0.8.1 instead and update every `canonical: pack@ver` crosswalk pin and Go test pin (memory `pack-version-bump-crosswalk-pin`).
 - New UI strings get vi/en/zh entries in `src/i18n/dictionaries/intel.ts`. All dictionary edits happen in Task 5 only (it is a shared file).
 - Tests: LAAM `npx vitest run --project unit <paths>`. Go DB tests need `KG_TEST_DATABASE_URL` pointing at the dev DB on **:5433**. A skipped DB test reports as package PASS, so check `-v` output for `--- PASS`. Narrow `-run` so landed tests do not reset the `landed_ai` password. Pack-reading Go tests need `PACKS_DIR=<abs path>/ennam.kg.packs`.
-- Git: own paths only. Never `git stash`, `checkout` or `reset`. Only the controller runs integration tests and E2E, one runner at a time. Run `npm run build` before reporting any task that touches client components.
+- Git: always commit with a pathspec: `git -C <repo> add <paths> && git -C <repo> commit -m "…" -- <paths>`, because other agents may have files staged. Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Own paths only. Never `git stash`, `checkout` or `reset`. Only the controller runs integration tests and E2E, one runner at a time. Run `npm run build` before reporting any task that touches client components, except during Tasks 6 and 7 (see the Wave 4 row).
 
 ## Review Focus
 1. A category value with `&`, `/`, `:`, spaces or Vietnamese diacritics round-trips: `drillHref` → `dimParam` → provider `dims.category` is byte-equal. The "Other" row and the empty-category row get no link (Task 5, Task 7).
@@ -40,7 +40,7 @@
 | 1 | Task 1 ∥ Task 2 ∥ Task 3 | Separate repos (Go, packs, LAAM provider). Task 2 is skipped if the matrix is all green. |
 | 2 | Task 4 | Needs Task 3. |
 | 3 | Task 5 | Needs Task 4 (`ResolvedSlot.drill`). Owns every i18n edit. |
-| 4 | Task 6 ∥ Task 7 | Separate files. |
+| 4 | Task 6 ∥ Task 7 | Separate files. Implementers run only their unit tests. The controller runs `npx tsc --noEmit` and `npm run build` once both have committed, because one checkout must not run concurrent builds and a half-finished sibling breaks `tsc`. |
 | 5 | Task 8 | Needs Tasks 6 and 7 committed. |
 | 6 | Task 9 (decision only), Task 10 (controller E2E) | |
 
@@ -59,7 +59,7 @@ Do not use the `mcp__daab__*` tools for this; the agent-session bridge may point
 
 - [ ] **Step 1: Write `scripts/drill-matrix.ts`**, following the guard pattern of `scripts/seed-intel-demo.ts`: `import "dotenv/config"` first, then dynamic imports of `@/db`, the `businessProjects` schema, `providerForProject`, `loadPacksStable`/`packsDir` and `withTimeout`/`SOURCE_TIMEOUT_MS`. For each bp id in argv:
   1. Load the bp row and build `providerForProject(bp, { mode: "system" })`. Print `bp.daabProjectId` so the full DAAB id is on record; the T-log id `48bd45cc…` is truncated in the brief.
-  2. Call `listMetrics()` to get `asOf`, `packs` and the catalog. Load the pack via `loadPacksStable(packsDir(), packs.map(p => p.key))`. Collect every default and option key of `pack.dashboard` for `sales_trend`, `gross_margin_trend`, `actual_vs_forecast`, `refund_void`, `basket` and `category_sales`, tagged with `widget.slot`.
+  2. Call `listMetrics()` to get `asOf`, `packs` and the catalog. Load the pack via `loadPacksStable(packsDir(), packs.map(p => p.key))`. Collect every default and option key of `pack.dashboard` for every widget (`sales_trend`, `gross_margin_trend`, `actual_vs_forecast`, `store_ranking`, `refund_void`, `basket`, `category_sales`, `labor_productivity`; `drillableOptionKeys` makes all of them reachable on the page), deduplicated by key and tagged with every `widget.slot` that offers it.
   3. Predict `has_data`: `getMetrics({ metricKeys:[k], from: asOf-89, to: asOf+1, grain:"total" })` has a non-null point.
   4. Run the evidence probes, each with `limit: 50, offset: 0` and wrapped in `withTimeout(…, SOURCE_TIMEOUT_MS)`. Record `rows`, `hasMore`, `ms`, and the error (`ProviderError.code` plus the first 120 chars of the message, mapping `/metric_disabled/` to `metric_disabled`):
      - `day` = `[asOf, asOf+1)`, no dims;
@@ -68,11 +68,12 @@ Do not use the `mcp__daab__*` tools for this; the agent-session bridge may point
      - `category_90d` = `[asOf-89, asOf+1)` with `dims.category` set to the top category from a `groupBy:["category"]` total. Only for metrics whose catalog dims include `category`. Also check that every returned row whose columns include `category` equals the requested value (`filter_ok`).
      - For `day`, also record the metric's day value. If rows = 0 while the value ≠ 0, flag `FILTER_MISMATCH`.
   5. Write JSON to stdout and a markdown summary to stderr.
+- [ ] **Step 1b: Smoke test.** Run the script with one bp and `--list-only` (`listMetrics` only). If an import in the `providerForProject` chain fails under plain tsx (`server-only`, `next/headers`, `next/cache`), port the same logic into a `--project unit` vitest file with the DB left unmocked, and run it with `.env` loaded. Never use `--project integration`, which rebuilds `laam_test`.
 - [ ] **Step 2: Run against both local projects** with DAAB, kg-bridge and LAAM's DB up:
   `cd LAAM && node --env-file=.env node_modules/.bin/tsx scripts/drill-matrix.ts bp-aios-poslog-demo-4643 bp-pharmacy-demo-t-log-9d42 > ../docs/superpowers/specs/2026-12-13-drill-source-matrix.json 2> ../docs/superpowers/specs/2026-12-13-drill-source-matrix.md`
   Expected: POSLog `asOf` = `2026-12-09` (NY timezone). Both projects list every option. The script exits 0.
 - [ ] **Step 3: Assign verdicts in the `.md`.** `FIX_SQL` applies to any probe error other than `metric_disabled`/no-evidence, any `ms > 4000` (the page times out at 5000), `FILTER_MISMATCH`, or `filter_ok = false`. Use `DROP_OPTION` only when Task 2 cannot fix the SQL. Confirm the known facts: `pharmacy.rx_sc_txn_count` is `NO_EVIDENCE`; the Rx options on T-log are `NO_DATA`. A `metric_disabled` on a single probe counts as OK (§7.2).
-- [ ] **Step 4: Commit.** `git -C LAAM add scripts/drill-matrix.ts && git -C LAAM commit -m "chore(intel): drill source matrix script"`, then in the workspace `git add docs/superpowers/specs/2026-12-13-drill-source-matrix.{json,md} && git commit -m "docs(spec): drill source matrix (POSLog + T-log)"`.
+- [ ] **Step 4: Commit.** `git -C LAAM add scripts/drill-matrix.ts && git -C LAAM commit -m "chore(intel): drill source matrix script" -- scripts/drill-matrix.ts`, then in the workspace `git add <both matrix files> && git commit -m "docs(spec): drill source matrix (POSLog + T-log)" -- <both matrix files>`.
 
 ### Task 1: DAAB `evidence` + `has_data` in `kg_list_metrics`
 
@@ -101,7 +102,7 @@ Before editing, run `spectex_get_blast_radius` on `ListMetrics` and `CatalogMetr
   - If that query errors, log at warn level and set `HasData = true` for all metrics (fail open, matching the missing-field meaning).
 - [ ] **Step 4: Run the tests.** Same command; expect `--- PASS` for each. Also run `go test ./internal/handler/ -run IntelMetrics -v` and `go vet ./internal/intel/...`.
 - [ ] **Step 5: Check spec §7.12.** It is already covered by `TestEvidenceReferencesEveryMetricDim`. Run `PACKS_DIR=$(cd ../ennam.kg.packs && pwd) go test ./internal/intel/ -run TestEvidenceReferencesEveryMetricDim -v` and expect `--- PASS` (not SKIP). If `internal/bridge/schema.go` documents the `kg_list_metrics` output fields, add the two new fields there.
-- [ ] **Step 6: Commit.** `git -C ennam.kg.go commit -m "feat(intel): kg_list_metrics evidence and has_data flags"` (stage only the files above).
+- [ ] **Step 6: Commit.** `git -C ennam.kg.go commit -m "feat(intel): kg_list_metrics evidence and has_data flags" -- <the files above>`.
 
 ### Task 2: Pack evidence fixes from the matrix (conditional)
 
@@ -123,11 +124,11 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - Do not add per-source-mode flags in Go (§7.7).
   - If a fix is impossible, remove the option from `dashboard.yaml`. Keep its default valid, so that LAAM `packs-content.test.ts` passes.
 - [ ] **Step 3: Verify.**
-  - Restart local DAAB so it reloads `PACKS_DIR`.
+  - First check how the local kg-server loads packs: a volume mount of the working tree, a baked image, or packregistry (`docker compose config kg-server`, its `PACKS_DIR`). Make it serve the edited working tree, then restart it.
   - Re-run the Task 0 command. Every former `FIX_SQL` row must now be `OK`. Commit the regenerated matrix files.
   - Run `PACKS_DIR=… go test ./internal/intel/ -run 'TestEvidenceReferencesEveryMetricDim|TestChangedEvidenceSelectsImpact|TestExceptionReportEvidenceColumns' -v` and expect `--- PASS`.
   - Run `npx vitest run --project unit src/lib/intel/pack/packs-content.test.ts` in LAAM.
-- [ ] **Step 4: Commit.** `git -C ennam.kg.packs commit -m "fix(packs): evidence SQL for drill on landed/POSLog (0.8.0)"`.
+- [ ] **Step 4: Commit.** `git -C ennam.kg.packs commit -m "fix(packs): evidence SQL for drill on landed/POSLog (0.8.0)" -- <changed files>`.
 
 ### Task 3: LAAM catalog layers carry `evidence` and `hasData`
 
@@ -283,7 +284,7 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
 - [ ] **Step 4: Verify.**
   - Run the dashboard tests and expect PASS.
   - `characterise.test.tsx` must pass with its query snapshot byte-identical. If a render snapshot differs only by added `href`/`aria-label`, update it with `-u` and list the diff for the reviewer.
-  - Run `npx tsc --noEmit`, then `npm run build`.
+  - The controller runs `npx tsc --noEmit` and `npm run build` after Wave 4.
 - [ ] **Step 5: Commit.** `feat(home): period and category links on Home widgets`.
 
 ### Task 7: `/home/transactions` for any eligible metric (parallel with Task 6)
@@ -328,7 +329,7 @@ Skip this task, and say so, if the Task 0 verdicts contain no `FIX_SQL`.
   - `retail.refund_count` with `evidence:true` still works (A3).
 - [ ] **Step 2: Run.** `npx vitest run --project unit "src/app/(app)/home/transactions/"`. Expected: FAIL.
 - [ ] **Step 3: Implement.** The view renders `model.title` in the `h1` and the caption, renders `model.notes` (period, store, group, and the `intel.txn.definition` note from §4.5), shows `intel.txn.emptyRows` for no rows, and shows `intel.txn.unavailable` when `unavailable` is true. Remove the `TXN_METRIC` re-export and its use in `params.ts`/`page.tsx`.
-- [ ] **Step 4: Run the tests (PASS), then `npx tsc --noEmit` and `npm run build`.**
+- [ ] **Step 4: Run the tests (PASS).** The controller runs `tsc` and the build after Wave 4.
 - [ ] **Step 5: Commit.** `feat(home): source rows page for any metric with evidence`.
 
 ### Task 8: A1 guard and cleanup
